@@ -67,7 +67,8 @@ function digitRun(paths,rootMode=false){
  const items=paths.filter(p=>p.length).map(p=>({p,...box([p])}));if(!items.length)return null;
  const all=box(paths),h=all.h;if(h<.012)return null;
  const parent=items.map((_,i)=>i),find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
- const near=(a,b)=>{let d=Infinity;for(const p of a.p)for(const q of b.p)d=Math.min(d,Math.hypot(p[0]-q[0],p[1]-q[1]));return d};
+ const distanceToSegment=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/d)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
+ const near=(a,b)=>{let d=Infinity;for(const p of a.p)for(const q of b.p)d=Math.min(d,Math.hypot(p[0]-q[0],p[1]-q[1]));if(rootMode){for(const [u,v] of [[a,b],[b,a]])for(const p of u.p)for(let k=1;k<v.p.length;k++)d=Math.min(d,distanceToSegment(p,v.p[k-1],v.p[k]))}return d};
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j],overlap=Math.min(a.r,b.r)-Math.max(a.l,b.l),minW=Math.min(a.w,b.w),vgap=Math.max(a.t-b.b,b.t-a.b,0),gap=Math.max(a.l-b.r,b.l-a.r,0);
   const full=a.h>h*.69&&b.h>h*.69;
   if(vgap<h*.15&&overlap>=Math.max(.006,minW*.20)&&Math.abs(a.cx-b.cx)<h*.80||(!full&&gap<h*.17&&near(a,b)<h*.23)||(!full&&overlap>=-h*.08&&Math.abs(a.cx-b.cx)<h*.20&&vgap<h*.18)||(rootMode&&vgap<h*.10&&overlap>=-h*.04&&near(a,b)<h*.13&&Math.abs(a.cx-b.cx)<h*.50&&Math.min(a.w,b.w)<h*.18))parent[find(j)]=find(i);
@@ -83,6 +84,18 @@ function digitRun(paths,rootMode=false){
    const scores=Array(10).fill(0);for(const m of [d,...variants])for(const v of m.alternatives)scores[v.d]+=v.p;
    const rank=scores.map((v,d)=>({v,d})).sort((a,b)=>b.v-a.v);
    if(rank[0].v>=2.8&&rank[0].v-rank[1].v>=1.5&&(!sure||rank[0].d===chosen||d.confidence<.94)){chosen=rank[0].d;sure=true}
+  }
+  if(rootMode&&ps.length===1&&[5,6].includes(chosen)){
+   let p=ps[0];if(p[0][1]>p.at(-1)[1])p=p.slice().reverse();
+   const end=p.at(-1),threshold=b.h*.13;
+   if(p[0][1]<b.t+b.h*.25&&end[1]>b.t+b.h*.46){
+    for(let k=2;k<p.length-4;k++){
+     if(distanceToSegment(end,p[k-1],p[k])>threshold)continue;
+     const loop=p.slice(k),bb=box([loop]);if(bb.h<b.h*.29||bb.w<b.w*.52||bb.t<b.t+b.h*.30)continue;
+     let area=0;for(let j=0;j<loop.length;j++){const u=loop[j],v=loop[(j+1)%loop.length];area+=u[0]*v[1]-u[1]*v[0]}
+     if(Math.abs(area)/2>=b.w*b.h*.10){chosen=6;sure=true;break}
+    }
+   }
   }
   out.push({text:String(chosen),sure,confidence:d.confidence,box:b});
  }
