@@ -16,8 +16,13 @@ function inequality(paths){
  }return null;
 }
 function readCell(paths,context,scale){
- const spatial=g.MathInkSpatial,ink=g.MathInkFreeInk,structure=spatial?.structures(paths);
- if(structure?.structures.length){const a=spatial.read(paths,context);if(a&&/[√/]/.test(a.text))return {text:a.text,sure:a.sure,structured:true}}
+ const spatial=g.MathInkSpatial,ink=g.MathInkFreeInk;
+ const b=box(paths),k=.5/Math.max(b.w,b.h,.02),normalized=paths.map(p=>p.map(([x,y])=>[(x-b.l)*k,(y-b.t)*k]));
+ const structure=spatial?.structures(normalized);
+ if(structure?.structures.length){let a;
+ if(structure.structures.length===1&&structure.structures[0].kind==="fraction"&&!structure.rest.length){const f=spatial.readFraction(normalized);if(f?.kind==="fraction")a=f}
+ if(structure.structures.length===1&&structure.structures[0].kind==="root"){const root=spatial.readRoot(normalized);if(root?.kind==="root")a=root}
+ a=a||spatial.read(normalized,context);if(a&&/[√/]/.test(a.text))return {text:a.text,sure:a.sure,structured:true}}
  const sign=inequality(paths);if(sign)return {text:sign,sure:true};
  const a=ink?.recognizeCell(paths,context,scale);
  return a?{text:a.text,sure:a.sure}:{text:"?",sure:false};
