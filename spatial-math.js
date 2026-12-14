@@ -3,13 +3,45 @@
 function box(ps){let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const p of ps)for(const [x,y] of p){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}return {l,r,t,b,w:r-l,h:b-t,cx:(l+r)/2,cy:(t+b)/2}}
 function straight(p){let len=0;for(let i=1;i<p.length;i++)len+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);const a=p[0],b=p.at(-1);return Math.hypot(b[0]-a[0],b[1]-a[1])/Math.max(len,1e-8)}
 const med=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
-function radical(p){if(p.length<4)return null;let z=p.slice();if(z[0][0]>z.at(-1)[0])z.reverse();const b=box([z]);if(b.h<.025||b.w<b.h*.65)return null;
- const tail=z.at(-1);let peak=-1;for(let i=2;i<z.length-1;i++){if(z[i][1]<b.t+b.h*.20&&tail[0]-z[i][0]>b.h*.25&&Math.abs(tail[1]-z[i][1])<b.h*.25){peak=i;break}}
- if(peak<0)return null;const top=z[peak],pre=z.slice(0,peak);const low=pre.reduce((a,v)=>v[1]>a[1]?v:a,pre[0]);if(low[1]-top[1]<b.h*.60||low[0]>=top[0]||low[1]-z[0][1]<b.h*.13||top[0]-low[0]<b.h*.12)return null;
- const roof=z.slice(peak);if(straight(roof)<.8||box([roof]).h>b.h*.28)return null;
- return {left:top[0],right:tail[0],top:(top[1]+tail[1])/2,bottom:b.b,box:b};
+// Root hook and roof are detected from geometry rather than the digit classifier.
+function hook(p){
+ if(p.length<3)return null;
+ for(const z of [p,p.slice().reverse()]){
+  const b=box([z]);if(b.h<.012||b.w<b.h*.20)continue;
+  let low=0;for(let i=1;i<z.length;i++)if(z[i][1]>z[low][1])low=i;
+  if(low===0||low===z.length-1)continue;
+  const v=z[low],start=z[0];let top=-1;
+  for(let i=low+1;i<z.length;i++){
+   const q=z[i];if(v[1]-q[1]<b.h*.68||q[0]-v[0]<b.h*.10||q[0]-v[0]>b.h*1.3)continue;
+   if(i===z.length-1||z.at(-1)[0]-q[0]>=b.h*.10&&Math.abs(z.at(-1)[1]-q[1])<b.h*.34){top=i;break}
+  }
+  if(top<0||v[1]-start[1]<b.h*.10||v[0]<start[0]-b.h*.10||v[0]-start[0]>b.h*.8||start[1]-z[top][1]<b.h*.12)continue;
+  const rise=z.slice(low,top+1);if(straight(rise)<.65)continue;
+  const t=z[top],end=z.at(-1),roof=z.slice(top),hasRoof=end[0]-t[0]>=b.h*.20&&box([roof]).h<=b.h*.37&&straight(roof)>.67;
+  if(top!==z.length-1&&!hasRoof)continue;
+  return {left:t[0],right:hasRoof?end[0]:t[0],top:t[1],endY:end[1],bottom:v[1],h:v[1]-t[1],hasRoof};
+ }
+ return null
+}
+function radicalParts(items,used=new Set()){
+ const results=[],reserved=new Set(used);
+ for(const z of items){if(reserved.has(z.i))continue;
+  const r=hook(z.p);if(!r)continue;
+  let roof=null,right=r.right,endY=r.endY;
+  if(!r.hasRoof){
+   const choices=items.filter(a=>a.i!==z.i&&!reserved.has(a.i)&&a.w>r.h*.20&&a.h<a.w*.36&&straight(a.p)>.74&&Math.abs(a.l-r.left)<r.h*.30&&Math.abs(a.cy-r.top)<r.h*.26&&a.r>r.left+r.h*.20).sort((a,b)=>Math.abs(a.l-r.left)+Math.abs(a.cy-r.top)-Math.abs(b.l-r.left)-Math.abs(b.cy-r.top));
+   if(!choices.length)continue;roof=choices[0];right=roof.r;endY=roof.cy;
+  }
+  const slope=(endY-r.top)/Math.max(right-r.left,.001),roofY=x=>r.top+slope*(x-r.left);
+  const inside=items.filter(a=>a.i!==z.i&&a!==roof&&!reserved.has(a.i)&&a.cx>=r.left-r.h*.05&&a.cx<=right+r.h*.13&&a.l>=r.left-r.h*.28&&a.r<=right+r.h*.35&&a.t>=roofY(a.cx)-r.h*.24&&a.cy>roofY(a.cx)+r.h*.09&&a.cy<r.bottom+r.h*.28&&a.b<=r.bottom+r.h*.55);
+  const ids=[z,...(roof?[roof]:[]),...inside];if(!inside.length||!inside.some(a=>a.h>=r.h*.24))continue;
+  ids.forEach(a=>reserved.add(a.i));const ps=ids.map(a=>a.p);
+  results.push({kind:"root",inside:inside.map(a=>a.p),paths:ps,hook:r,...box(ps)});
+ }
+ return results
 }
 function structures(paths){const items=paths.filter(p=>p.length).map((p,i)=>({p,i,...box([p])}));const h=med(items.map(x=>x.h).filter(x=>x>.018))||.1;const used=new Set(),out=[];
+ for(const part of radicalParts(items)){out.push(part);for(const a of items)if(part.paths.includes(a.p))used.add(a.i)}
  const bars=items.filter(z=>z.w>Math.max(.035,h*.65)&&z.h<z.w*.12&&straight(z.p)>.90).sort((a,b)=>b.w-a.w);
  for(const bar of bars){if(used.has(bar.i))continue;
   const inX=z=>z.cx>=bar.l-h*.12&&z.cx<=bar.r+h*.12&&z.l>=bar.l-h*.32&&z.r<=bar.r+h*.32;
@@ -20,13 +52,10 @@ function structures(paths){const items=paths.filter(p=>p.length).map((p,i)=>({p,
   if(Math.abs(a.cx-b.cx)>Math.max(h*.55,bar.w*.40)||Math.abs(a.cx-bar.cx)>bar.w*.60||Math.abs(b.cx-bar.cx)>bar.w*.60)continue;
   const ids=[bar,...above,...below];ids.forEach(z=>used.add(z.i));out.push({kind:"fraction",num:above.map(z=>z.p),den:below.map(z=>z.p),paths:ids.map(z=>z.p),...box(ids.map(z=>z.p))});
  }
- for(const z of items){if(used.has(z.i))continue;const r=radical(z.p);if(!r)continue;const inside=items.filter(a=>a.i!==z.i&&!used.has(a.i)&&a.cx>=r.left&&a.cx<=r.right+h*.15&&a.t>=r.top-h*.10&&a.b<=r.bottom+h*.33&&a.h>h*.22);
-  if(!inside.length)continue;const ids=[z,...inside];ids.forEach(a=>used.add(a.i));out.push({kind:"root",inside:inside.map(a=>a.p),paths:ids.map(a=>a.p),...box(ids.map(a=>a.p))});
- }
  return {structures:out,rest:items.filter(x=>!used.has(x.i)).map(x=>x.p)};
 }
 function read(paths,context="algebra",depth=0){if(!paths.length||depth>3)return null;const {structures:parts,rest}=structures(paths);if(!parts.length)return g.MathInkFreeInk?.recognize(paths,context);
- const tokens=[];for(const p of parts){let a,b;if(p.kind==="fraction"){a=read(p.num,context,depth+1);b=read(p.den,context,depth+1);if(!a||!b)return null;const simple=t=>/^[+-]?\d+$/.test(t)?t:"("+t+")";tokens.push({text:simple(a.text)+"/"+simple(b.text),sure:a.sure&&b.sure,box:p})}else{a=read(p.inside,context,depth+1);if(!a)return null;tokens.push({text:/^\d+$/.test(a.text)?"√"+a.text:"√("+a.text+")",sure:a.sure,box:p})}}
+ const tokens=[];for(const p of parts){let a,b;if(p.kind==="fraction"){a=read(p.num,context,depth+1);b=read(p.den,context,depth+1);if(!a||!b)return null;const simple=t=>/^[+-]?\d+$/.test(t)?t:"("+t+")";tokens.push({text:simple(a.text)+"/"+simple(b.text),sure:a.sure&&b.sure,box:p})}else{a=read(p.inside,context,depth+1);const digits=digitRun(p.inside);if(digits?.sure&&/^\d+$/.test(a?.text||"")&&digits.text===a.text)a=digits;else if(digits?.sure&&(!a?.sure||a.text.includes("?")))a=digits;if(!a)return null;tokens.push({text:/^\d+$/.test(a.text)?"√"+a.text:"√("+a.text+")",sure:a.sure,box:p})}}
  if(rest.length){const a=g.MathInkFreeInk?.recognize(rest,context);if(!a)return null;tokens.push(...a.tokens)}
  tokens.sort((a,b)=>a.box.cx-b.box.cx);return {text:tokens.map(t=>t.text).join(""),sure:tokens.every(t=>t.sure),tokens,count:tokens.length};
 }
@@ -70,8 +99,35 @@ function readFraction(paths){
  const whole=digitRun(paths);return whole?{...whole,kind:"integer"}:null;
 }
 
+
+// Square-root course: a root, its coefficient, and the digits underneath are independent.
+function readRoot(paths){
+ const items=paths.filter(p=>p.length).map((p,i)=>({p,i,...box([p])}));if(!items.length)return null;
+ const parts=radicalParts(items);
+ if(parts.length!==1){
+  if(parts.length>1||items.some(z=>hook(z.p)))return {text:"",sure:false,incomplete:parts.length===0};
+  const generic=g.MathInkFreeInk?.recognize(paths,"numeric"),digits=digitRun(paths);
+  if(generic?.sure&&/^[+-]?\d+$/.test(generic.text))return {...generic,kind:"integer"};
+  if(digits?.sure&&/^\d+$/.test(digits.text)&&(!generic?.sure||generic.text===digits.text))return {...digits,kind:"integer"};
+  return {text:"",sure:false};
+ }
+ const r=parts[0],remaining=items.filter(z=>!r.paths.includes(z.p));
+ // Do not silently absorb trailing ink or an incomplete radicand.
+ if(remaining.some(z=>z.cx>=r.hook.left||z.r>r.hook.left+r.hook.h*.12||z.cy<r.t-r.hook.h*.20||z.cy>r.b+r.hook.h*.20))return {text:"",sure:false};
+ const rad=digitRun(r.inside);if(!rad||!rad.sure||!/^\d+$/.test(rad.text))return {text:"",sure:false};
+ let prefix="";
+ if(remaining.length){
+  const minus=remaining.filter(z=>z.w>r.hook.h*.20&&z.h<z.w*.23&&straight(z.p)>.83);
+  if(minus.length>1||minus.length&&remaining.some(z=>z!==minus[0]&&z.cx<minus[0].cx))return {text:"",sure:false};
+  const rest=remaining.filter(z=>!minus.includes(z)).map(z=>z.p);
+  if(rest.length){const n=digitRun(rest);if(!n?.sure)return {text:"",sure:false};prefix=n.text}
+  if(minus.length)prefix="-"+prefix;
+ }
+ return {text:prefix+"√"+rad.text,sure:true,kind:"root"};
+}
+
 function format(el,text){el.replaceChildren();const s=String(text).replace(/−/g,"-");const re=/(\d+\/\d+|√(?:\d+|\([^()]+\))|\^\d+|[xyXYab])/g;
  function node(cls,txt){const n=document.createElement("span");n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
  let i=0;for(const m of s.matchAll(re)){if(m.index>i)el.append(document.createTextNode(s.slice(i,m.index).replace(/-/g,"−")));const t=m[0];if(/^\d+\/\d+$/.test(t)){const [a,b]=t.split("/"),f=node("mi-fraction");f.setAttribute("aria-label",a+"/"+b);f.append(node("mi-num",a),node("mi-den",b));el.append(f)}else if(t[0]==="√"){const f=node("mi-root"),v=t.slice(1);f.append(node("mi-radical","√"),node("mi-radicand",v.startsWith("(")?v.slice(1,-1):v));el.append(f)}else if(t[0]==="^"){const n=document.createElement("sup");n.textContent=t.slice(1);el.append(n)}else el.append(node("math-var",t));i=m.index+t.length}if(i<s.length)el.append(document.createTextNode(s.slice(i).replace(/-/g,"−")))}
-g.MathInkSpatial={structures,read,format,readFraction,digitRun};
+g.MathInkSpatial={structures,read,format,readFraction,readRoot,digitRun};
 })(typeof window==="undefined"?globalThis:window);
