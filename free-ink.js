@@ -14,6 +14,47 @@ const cap=sign&&mixed&&other.h>h*.65&&other.w>h*.20&&other.w<other.h*.65&&sign.c
 if((attach||cap)&&close&&!leading&&overlap>score){score=overlap;best=z}}
 if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
 function crosses(a,b){for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++){const p=a[i-1],q=b[j-1],u=[a[i][0]-p[0],a[i][1]-p[1]],v=[b[j][0]-q[0],b[j][1]-q[1]],d=u[0]*v[1]-u[1]*v[0];if(Math.abs(d)<1e-10)continue;const dx=q[0]-p[0],dy=q[1]-p[1],t=(dx*v[1]-dy*v[0])/d,k=(dx*u[1]-dy*u[0])/d;if(t>=-.04&&t<=1.04&&k>=-.04&&k<=1.04)return true}return false}
+
+// Cross-shaped glyphs: evaluate four arms independently of pen direction, size,
+// stroke order or the expected mathematical answer.
+function crossShape(paths){
+ if(paths.length<1||paths.length>2||paths.some(p=>p.length<2))return false;
+ const b=bounds(paths),w=b.w,h=b.h;if(w<1e-5||h<1e-5||w/h<.32||w/h>2.8)return false;
+ const pp=paths.map(p=>p.map(([x,y])=>[(x-b.l)/w,(y-b.t)/h]));
+ const corner=p=>p[0]<.34?(p[1]<.34?0:p[1]>.66?2:-1):p[0]>.66?(p[1]<.34?1:p[1]>.66?3:-1):-1;
+ function diagonal(p){
+  const a=corner(p[0]),z=corner(p.at(-1));if(a<0||z<0||(a^z)!==3)return -1;
+  const sign=a===0||a===3?0:1;
+  const chord=line(p);
+  if(chord.straight<.55)return -1;
+  // Segment projection rather than raw point density: fast Pencil strokes may
+  // have only two points at the centre.
+  let centre=Infinity,off=0,total=0;
+  for(let i=1;i<p.length;i++){const A=p[i-1],B=p[i],dx=B[0]-A[0],dy=B[1]-A[1],d=dx*dx+dy*dy;if(!d)continue;
+   const t=Math.max(0,Math.min(1,((.5-A[0])*dx+(.5-A[1])*dy)/d));centre=Math.min(centre,Math.hypot(A[0]+t*dx-.5,A[1]+t*dy-.5));
+   const l=Math.sqrt(d),x=(A[0]+B[0])/2,y=(A[1]+B[1])/2;off+=l*Math.abs(sign?x+y-1:x-y);total+=l;
+  }
+  return centre<.24&&off/Math.max(total,1e-6)<.29?sign:-1;
+ }
+ if(pp.length===2){const a=diagonal(pp[0]),c=diagonal(pp[1]);return a>=0&&c>=0&&a!==c}
+ const p=pp[0],start=corner(p[0]),end=corner(p.at(-1));if(start<0||end<0||start===end||(start^end)===3||p.length<4)return false;
+ // Connected X: two diagonals with a short connector along a side. A closed
+ // figure-eight and a diagonal with only a retrace are not accepted.
+ if(len(p)>4.65||len(p)<2.35)return false;
+ for(let i=1;i<p.length-2;i++){
+  if(corner(p[i])!==(start^3))continue;
+  const a=diagonal(p.slice(0,i+1));if(a<0)continue;
+  for(let j=i+1;j<p.length-1;j++){
+   if(corner(p[j])!==(end^3))continue;
+   const c=diagonal(p.slice(j));if(c<0||a===c)continue;
+   const link=p.slice(i,j+1);if(len(link)>1.55)continue;
+   const k=start^3,m=end^3,sameX=(k&1)===(m&1),side=sameX?(k&1):(k>>1);
+   if(link.every(v=>Math.abs(v[sameX?0:1]-side)<.36))return true;
+  }
+ }
+ return false;
+}
+
 function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.78&&Math.abs(a.dy)<Math.abs(a.dx)*.36&&Math.abs(a.dx)>scale*.19);
 const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.abs(a.dy)*.28&&Math.abs(a.dy)>scale*.35);
 const D=q.filter(a=>a.straight>.82&&Math.abs(a.dx)>scale*.16&&Math.abs(a.dy)>scale*.22);
@@ -21,6 +62,7 @@ if(span<scale*.13)return {text:".",sure:true};
 if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:true};
 if(context==="linear"&&p.length===2){const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]),overlap=Math.min(u.r,v.r)-Math.max(u.l,v.l);if(a.straight>.72&&b.straight>.72&&Math.abs(a.dx)>scale*.13&&Math.abs(b.dx)>scale*.13&&Math.abs(a.dy)<Math.abs(a.dx)*.55&&Math.abs(b.dy)<Math.abs(b.dx)*.55&&overlap>Math.min(u.w,v.w)*.30&&Math.abs(u.cy-v.cy)>scale*.065&&Math.abs(u.cy-v.cy)<scale*.62)return {text:"=",sure:true}}
 if(p.length===2&&H.length===1&&V.length===1){const a=bounds([p[H[0].i]]),b=bounds([p[V[0].i]]);if(b.cx>a.l+a.w*.16&&b.cx<a.r-a.w*.16&&a.cy>b.t+b.h*.17&&a.cy<b.b-b.h*.17)return {text:"+",sure:true}}
+if(crossShape(p)&&w>scale*.10&&h>scale*.10)return {text:context==="numeric"?"×":"x",sure:true,cross:true};
 if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
 // A y has two upper arms meeting at a fork and a descending tail.
 if(context!=="numeric"&&p.length===2&&h>scale*.35&&w>scale*.20){
@@ -66,5 +108,5 @@ const tokens=zs.map(z=>({...classify(z,scale,context),box:z}));
 if(tokens.length>=3&&tokens[0].vertical&&tokens.at(-1).vertical&&tokens[0].box.h>=scale*.9&&tokens.at(-1).box.h>=scale*.9&&tokens[0].box.h>scale*1.13&&tokens.at(-1).box.h>scale*1.13){tokens[0].text=tokens.at(-1).text="|"}
 let text="",last=null;for(const a of tokens){const z=a.box;if(last&&/^[0-9xy)]$/.test(last.text)&&/^[0-9]$/.test(a.text)&&z.h<last.box.h*.68&&z.b<last.box.t+last.box.h*.52)text+="^";text+=a.text;last=a}
 if(restore){const {k,l,t}=restore;for(const token of tokens){const ps=token.box.paths.map(p=>p.map(([x,y])=>[(x-l)/k+l,(y-t)/k+t]));token.box={paths:ps,...bounds(ps)}}}return {text,sure:tokens.every(t=>t.sure),count:tokens.length,tokens}}
-g.MathInkFreeInk={group,recognize};
+g.MathInkFreeInk={group,recognize,crossShape};
 })(typeof window==="undefined"?globalThis:window);
