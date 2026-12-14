@@ -31,15 +31,18 @@ function read(paths,context="algebra"){
  return rows.sort((a,b)=>a.cy-b.cy).map(row=>{const a=spatial.read(row.paths,context);return {...row,...box(row.paths),text:a?.text||"",sure:!!a?.sure}})
 }
 function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
-function validate(rows,q,M=g.MathInkStudioMath){const relation=q.type==="steps"||q.type==="ineq";let previous=q.base,blocked=false;
- const out=rows.map((row,i)=>{if(blocked)return {...row,state:"pending"};if(!row.sure||!row.text){blocked=true;return {...row,state:"uncertain"}}const text=row.text;
-  if(relation){if(!M.equivalent(text,previous)){blocked=true;return {...row,state:"review"}}previous=text;return {...row,state:"good",final:isFinal(text,q,M)}}
-  // Standalone arithmetic: every line must be equivalent to the goal. A leading '=' is conventional.
+function validate(rows,q,M=g.MathInkStudioMath){const relation=q.type==="steps"||q.type==="ineq";
+ const out=rows.map((row,i)=>{if(!row.sure||!row.text)return {...row,state:"uncertain"};const text=row.text;
+  if(relation){
+   if(!M.equivalent(text,text))return {...row,state:"uncertain"};
+   if(!M.equivalent(text,q.base))return {...row,state:"review"};
+   return {...row,state:"good",final:isFinal(text,q,M)};
+  }
   const clean=text.replace(/^=/,""),parts=clean.split("=");const eq=q.type==="expr"?M.expressionEqual:M.numberEqual;
-  if(!parts.every(p=>p&&eq(p,q.goal))){blocked=true;return {...row,state:"review"}}
-  return {...row,state:"good",final:i===rows.length-1}
+  if(!parts.every(p=>p&&eq(p,q.goal)))return {...row,state:"review"};
+  return {...row,state:"good",final:i===rows.length-1};
  });
- return {rows:out,complete:out.length>0&&!blocked&&!!out.at(-1).final,good:out.filter(r=>r.state==="good").length};
+ return {rows:out,complete:out.length>0&&out.every(r=>r.state==="good")&&!!out.at(-1).final,good:out.filter(r=>r.state==="good").length};
 }
 g.MathInkNotebook={split,read,validate,isFinal};
 })(typeof window==="undefined"?globalThis:window);
