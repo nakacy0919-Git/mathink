@@ -9,8 +9,9 @@ const gap=Math.max(.012,h*.09);p.sort((a,b)=>a.l-b.l);
 const groups=[];for(const a of p){let best=null,score=-Infinity;for(const z of groups){const overlap=Math.min(a.r,z.r)-Math.max(a.l,z.l),vgap=Math.max(a.t-z.b,z.t-a.b,0),hd=Math.abs(a.cx-z.cx);const narrow=Math.min(a.w,z.w)<h*.13;const attach=overlap>=Math.min(a.w,z.w)*.23&&overlap>=-gap || narrow&&hd<h*.28&&overlap>=-gap;const close=vgap<h*.72;
 const horizontal=z=>z.paths.length===1&&z.w>h*.22&&z.h<Math.max(.006,z.w*.25)&&line(z.paths[0]).straight>.82;
 const mixed=horizontal(a)!==horizontal(z);const sign=horizontal(a)?a:horizontal(z)?z:null,other=sign===a?z:a;
-const leading=sign&&mixed&&sign.cx<other.l+h*.08&&overlap<Math.min(sign.w,other.w)*.42&&other.h>h*.42;
-if(attach&&close&&!leading&&overlap>score){score=overlap;best=z}}
+const leading=sign&&mixed&&sign.l<other.l-h*.10&&sign.cx<other.cx-h*.10&&overlap<Math.min(sign.w,other.w)*.78&&other.h>h*.42&&other.w>h*.22&&sign.cy>other.t+other.h*.23&&sign.cy<other.b-other.h*.17;
+const cap=sign&&mixed&&other.h>h*.65&&other.w>h*.20&&other.w<other.h*.65&&sign.cy>=other.t-other.h*.13&&sign.cy<=other.t+other.h*.29&&sign.l>=other.l-other.h*.12&&sign.l<=other.r+other.h*.08&&sign.r>other.r-other.h*.10;
+if((attach||cap)&&close&&!leading&&overlap>score){score=overlap;best=z}}
 if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
 function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.78&&Math.abs(a.dy)<Math.abs(a.dx)*.36&&Math.abs(a.dx)>scale*.19);
 const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.abs(a.dy)*.28&&Math.abs(a.dy)>scale*.35);
