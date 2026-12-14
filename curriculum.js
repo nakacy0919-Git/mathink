@@ -18,10 +18,15 @@ const sum=(a,b)=>a+(b.startsWith("-")?b:"+"+b);
 const fmt=s=>String(s).replace(/-/g,"−");
 function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a||1}
 function frac(n,d){const g=gcd(n,d);n/=g;d/=g;return d===1?String(n):n+"/"+d}
+function systemQuestion(lv=1){const n=[0,5,9,12][lv]||5,x=nz(n),y=nz(n);
+const choices=lv===1?[[1,1,1,-1],[1,1,2,1],[1,-1,1,2]]:lv===2?[[2,3,1,-2],[3,2,2,-1],[2,-1,3,1],[1,1,1,-1]]:[[3,-2,2,5],[4,3,-2,5],[5,-3,2,4],[2,3,4,-1]];
+const [a,b,c,d]=choices[rand(0,choices.length-1)],e=a*x+b*y,f=c*x+d*y;
+const equations=[fmt(sum(term(a,"x"),term(b,"y"))+"="+e),fmt(sum(term(c,"x"),term(d,"y"))+"="+f)];
+return {equations,solution:{x,y},matrix:[[a,b,e],[c,d,f]],problem:equations.join("\n"),type:"system",prompt:equations.join("\n"),instruction:"加減法・代入法で解き、最後に x と y の値を両方書こう。"}}
 function question(id,lv){
  const n=[0,5,9,15][lv]||5;let a,b,c,d,x,y;
  switch(id){
- case "signed":a=nz(n);b=nz(n);if(lv===3&&Math.random()<.45)return {problem:fmt("("+a+")×("+b+") ="),answer:String(a*b),kind:"integer"};return {problem:fmt("("+a+")+("+b+") ="),answer:String(a+b),kind:"integer"};
+ case "signed":{a=nz(n);b=nz(n);const ops=lv===3?["+","−","×","÷"]:lv===2?["+","−","×"]:["+","−"];const op=ops[rand(0,ops.length-1)];if(op==="÷")a*=b;const rhs=b<0?"("+b+")":String(b);return {problem:fmt(a+op+rhs+" ="),answer:String(op==="+"?a+b:op==="−"?a-b:op==="×"?a*b:a/b),kind:"integer"}}
  case "letters":a=rand(1,n);b=rand(1,n);c=nz(n);return {problem:fmt(sum(term(a,"x"),term(b,"x"))+" ="),answer:term(a+b,"x"),kind:"linear"};
  case "linear":x=nz(n);a=rand(2,n);b=nz(n);return {problem:fmt(sum(term(a,"x"),String(b))+" = "+(a*x+b)+"\nx ="),answer:String(x),kind:"integer"};
  case "polynomial":a=rand(1,n);b=rand(1,n);c=rand(1,n);d=rand(1,n);return {problem:fmt("("+term(a,"x")+"+"+term(b,"y")+")\n+("+term(c,"x")+"+"+term(d,"y")+") ="),answer:sum(term(a+c,"x"),term(b+d,"y")),kind:"linear"};
@@ -37,5 +42,5 @@ function linear(s){s=normalize(s);if(!/^[+-]?(?:\d*[xyab]|\d+)(?:[+-](?:\d*[xyab
 function rational(s){s=normalize(s);if(!/^[+-]?\d+(?:\/\d+)?$/.test(s))return null;const [n,d=1]=s.split("/").map(Number);return d?[n,d]:null}
 function root(s){s=normalize(s);if(/^[+-]?\d+$/.test(s))return [Number(s),1];const m=s.match(/^([+-]?)(\d*)√(\d+)$/);if(!m||Number(m[3])===0)return null;let a=(m[1]==="-"?-1:1)*(m[2]?Number(m[2]):1),b=Number(m[3]);for(let i=2;i*i<=b;i++)while(b%(i*i)===0){a*=i;b/=i*i}return [a,b]}
 function compare(raw,q){const s=normalize(raw),t=normalize(q.answer);if(q.kind==="linear"){const a=linear(s),b=linear(t);return a&&b?Object.keys(a).every(k=>a[k]===b[k]):false}if(q.kind==="fraction"){const a=rational(s),b=rational(t);return !!(a&&b&&a[0]*b[1]===b[0]*a[1])}if(q.kind==="root"){const a=root(s),b=root(t);return !!(a&&b&&a[0]===b[0]&&a[1]===b[1])}return /^[+-]?\d+$/.test(s)&&Number(s)===Number(t)}
-window.MathInkCurriculum={units,map,question,compare};
+window.MathInkCurriculum={units,map,question,compare,systemQuestion};
 })();
