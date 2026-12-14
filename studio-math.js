@@ -25,7 +25,7 @@ function systemRow(raw,solution){try{
  const vectors=parts.map(p=>affine(parse(p)));if(vectors.some(v=>!v||v.some(x=>!Number.isFinite(x))))return null;
  const vals=vectors.map(v=>v[0]*solution.x+v[1]*solution.y+v[2]);if(vals.some(v=>!Number.isFinite(v)))return null;
  const valid=vals.every(v=>Math.abs(v-vals[0])<1e-8);const solved=[];
- if(valid){const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;for(let i=0;i<parts.length;i++){const p=norm(parts[i]);if((p==="x"||p==="y")&&parts.some((z,j)=>j!==i&&literal.test(norm(z))))solved.push(p)}}
+ if(valid){const literal={test:s=>/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/.test(s)||/^\([+-]?\d+\/[1-9]\d*\)$/.test(s)};for(let i=0;i<parts.length;i++){const p=norm(parts[i]);if((p==="x"||p==="y")&&parts.some((z,j)=>j!==i&&literal.test(norm(z))))solved.push(p)}}
  return {valid,solved};
 }catch{return null}}
 
