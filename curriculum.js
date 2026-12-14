@@ -40,7 +40,7 @@ function question(id,lv){
 function normalize(s){return String(s).replace(/[−–]/g,"-").replace(/＋/g,"+").replace(/\s/g,"")}
 function linear(s){s=normalize(s);if(!/^[+-]?(?:\d*[xyab]|\d+)(?:[+-](?:\d*[xyab]|\d+))*$/.test(s))return null;const out={x:0,y:0,a:0,b:0,c:0};for(const t of s.match(/[+-]?[^+-]+/g)){const m=t.match(/^([+-]?)(\d*)([xyab]?)$/);if(!m)return null;const [,sign,num,v]=m;out[v||"c"]+=(sign==="-"?-1:1)*(num?Number(num):1)}return out}
 function rational(s){s=normalize(s);if(!/^[+-]?\d+(?:\/\d+)?$/.test(s))return null;const [n,d=1]=s.split("/").map(Number);return d?[n,d]:null}
-function root(s){s=normalize(s);if(/^[+-]?\d+$/.test(s))return [Number(s),1];const m=s.match(/^([+-]?)(\d*)√(\d+)$/);if(!m||Number(m[3])===0)return null;let a=(m[1]==="-"?-1:1)*(m[2]?Number(m[2]):1),b=Number(m[3]);for(let i=2;i*i<=b;i++)while(b%(i*i)===0){a*=i;b/=i*i}return [a,b]}
+function root(s){s=normalize(s);if(/^[+-]?\d+$/.test(s))return [Number(s),1];const m=s.match(/^([+-]?)(\d*)√(\d+)$/);if(!m)return null;let a=(m[1]==="-"?-1:1)*(m[2]?Number(m[2]):1),b=Number(m[3]);if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||b>100000000)return null;if(a===0||b===0)return [0,1];for(let i=2;i*i<=b;i++)while(b%(i*i)===0){a*=i;b/=i*i}return [a,b]}
 function compare(raw,q){const s=normalize(raw),t=normalize(q.answer);if(q.kind==="linear"){const a=linear(s),b=linear(t);return a&&b?Object.keys(a).every(k=>a[k]===b[k]):false}if(q.kind==="fraction"){const a=rational(s),b=rational(t);return !!(a&&b&&a[0]*b[1]===b[0]*a[1])}if(q.kind==="root"){const a=root(s),b=root(t);return !!(a&&b&&a[0]===b[0]&&a[1]===b[1])}return /^[+-]?\d+$/.test(s)&&Number(s)===Number(t)}
 window.MathInkCurriculum={units,map,question,compare,systemQuestion};
 })();
