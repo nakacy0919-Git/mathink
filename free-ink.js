@@ -1,0 +1,35 @@
+/* Whole-line handwriting: spatial stroke grouping, geometry and trained digit recognition. */
+(function(g){"use strict";
+function bounds(p){let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const [x,y] of p.flat()){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}return {l,r,t,b,w:r-l,h:b-t,cx:(l+r)/2,cy:(t+b)/2}}
+function len(p){let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return n}
+function line(p){const a=p[0],b=p.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);return {dx,dy,d,straight:d/Math.max(len(p),1e-6)}}
+function group(paths){const p=paths.filter(p=>p.length).map(p=>({paths:[p],...bounds([p])}));if(!p.length)return [];
+const heights=p.map(a=>a.h).filter(h=>h>.025).sort((a,b)=>a-b);const h=heights.length?heights[Math.floor(heights.length*.65)]:.2;
+const gap=Math.max(.012,h*.09);p.sort((a,b)=>a.l-b.l);
+const groups=[];for(const a of p){let best=null,score=-Infinity;for(const z of groups){const overlap=Math.min(a.r,z.r)-Math.max(a.l,z.l),vgap=Math.max(a.t-z.b,z.t-a.b,0),hd=Math.abs(a.cx-z.cx);const narrow=Math.min(a.w,z.w)<h*.13;const attach=overlap>=Math.min(a.w,z.w)*.23&&overlap>=-gap || narrow&&hd<h*.28&&overlap>=-gap;const close=vgap<h*.72;if(attach&&close&&overlap>score){score=overlap;best=z}}
+if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
+function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.85&&Math.abs(a.dy)<Math.abs(a.dx)*.25&&Math.abs(a.dx)>scale*.24);
+const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.abs(a.dy)*.28&&Math.abs(a.dy)>scale*.35);
+const D=q.filter(a=>a.straight>.82&&Math.abs(a.dx)>scale*.16&&Math.abs(a.dy)>scale*.22);
+if(span<scale*.13)return {text:".",sure:true};
+if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:true};
+if(p.length===2&&H.length===1&&V.length===1)return {text:"+",sure:true};
+if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
+if(p.length===1&&H.length===1&&w>h*3)return {text:"-",sure:true};
+if(p.length===3&&H.length===1&&p.filter(a=>Math.max(bounds([a]).w,bounds([a]).h)<scale*.15).length===2)return {text:"÷",sure:true};
+const normalized=p.map(st=>st.map(([x,y])=>[(x-box.l)/span*.74+.13,(y-box.t)/span*.74+.13]));
+const sym=g.MathInkStudioSymbol?.(normalized,"xysincota+-=/√()[]{}<>≤≥|^π×÷.");
+const digit=g.MathInkDigitRecognize?.(normalized);
+if(p.length===1&&V.length===1)return {text:"1",sure:true,vertical:true};
+if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<4.8&&sym.margin>.7&&(!digit||digit.confidence<.83||sym.distance<1.35&&sym.margin>1.7))return {text:sym.label,sure:true};
+if(digit&&digit.confidence>=.78&&digit.margin>=.32&&digit.votes>=2)return {text:String(digit.digit),sure:true};
+if(sym&&sym.label!=="."&&sym.distance<6&&sym.margin>1.1)return {text:sym.label,sure:true};
+return {text:"?",sure:false}}
+function recognize(paths,context="algebra"){const zs=group(paths);if(!zs.length)return null;const hs=zs.map(z=>z.h).filter(h=>h>.025).sort((a,b)=>a-b),scale=hs[Math.floor(hs.length*.68)]||.2;
+const tokens=zs.map(z=>({...classify(z,scale,context),box:z}));
+// Paired vertical strokes around an expression denote absolute value, not 1.
+if(tokens.length>=3&&tokens[0].vertical&&tokens.at(-1).vertical&&tokens[0].box.h>=scale*.9&&tokens.at(-1).box.h>=scale*.9&&tokens[0].box.h>scale*1.13&&tokens.at(-1).box.h>scale*1.13){tokens[0].text=tokens.at(-1).text="|"}
+let text="",last=null;for(const a of tokens){const z=a.box;if(last&&/^[0-9xy)]$/.test(last.text)&&/^[0-9]$/.test(a.text)&&z.h<last.box.h*.68&&z.b<last.box.t+last.box.h*.52)text+="^";text+=a.text;last=a}
+return {text,sure:tokens.every(t=>t.sure),count:tokens.length}}
+g.MathInkFreeInk={group,recognize};
+})(typeof window==="undefined"?globalThis:window);
