@@ -12,7 +12,17 @@ const mixed=horizontal(a)!==horizontal(z);const sign=horizontal(a)?a:horizontal(
 const leading=sign&&mixed&&sign.l<other.l-h*.10&&sign.cx<other.cx-h*.10&&overlap<Math.min(sign.w,other.w)*.78&&other.h>h*.42&&other.w>h*.22&&sign.cy>other.t+other.h*.23&&sign.cy<other.b-other.h*.17;
 const cap=sign&&mixed&&other.h>h*.65&&other.w>h*.20&&other.w<other.h*.65&&sign.cy>=other.t-other.h*.13&&sign.cy<=other.t+other.h*.29&&sign.l>=other.l-other.h*.12&&sign.l<=other.r+other.h*.08&&sign.r>other.r-other.h*.10;
 if((attach||cap)&&close&&!leading&&overlap>score){score=overlap;best=z}}
-if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
+if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}
+// Recover a detached '=' when short neighbouring letters distort the global
+// character height estimate. Pair based on the bars' own geometry.
+for(let i=0;i<groups.length;i++){const a=groups[i];if(a.paths.length!==1)continue;const la=line(a.paths[0]);if(la.straight<.78||a.h>a.w*.33)continue;
+ let best=-1,score=Infinity;for(let j=i+1;j<groups.length;j++){const b=groups[j];if(b.paths.length!==1)continue;const lb=line(b.paths[0]);if(lb.straight<.78||b.h>b.w*.33)continue;
+ const w=Math.min(a.w,b.w),W=Math.max(a.w,b.w),dy=Math.abs(a.cy-b.cy),overlap=Math.min(a.r,b.r)-Math.max(a.l,b.l);
+ if(w<W*.60||overlap<w*.65||Math.abs(a.cx-b.cx)>w*.24||dy<w*.11||dy>w*.70)continue;
+ const k=dy/w+Math.abs(a.cx-b.cx)/w;if(k<score){best=j;score=k}}
+ if(best>=0){a.paths.push(...groups[best].paths);Object.assign(a,bounds(a.paths));groups.splice(best,1)}
+}
+return groups.sort((a,b)=>a.cx-b.cx)}
 function crosses(a,b){for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++){const p=a[i-1],q=b[j-1],u=[a[i][0]-p[0],a[i][1]-p[1]],v=[b[j][0]-q[0],b[j][1]-q[1]],d=u[0]*v[1]-u[1]*v[0];if(Math.abs(d)<1e-10)continue;const dx=q[0]-p[0],dy=q[1]-p[1],t=(dx*v[1]-dy*v[0])/d,k=(dx*u[1]-dy*u[0])/d;if(t>=-.04&&t<=1.04&&k>=-.04&&k<=1.04)return true}return false}
 
 // Cross-shaped glyphs: evaluate four arms independently of pen direction, size,
