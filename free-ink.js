@@ -22,6 +22,15 @@ if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:tr
 if(context==="linear"&&p.length===2){const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]),overlap=Math.min(u.r,v.r)-Math.max(u.l,v.l);if(a.straight>.72&&b.straight>.72&&Math.abs(a.dx)>scale*.13&&Math.abs(b.dx)>scale*.13&&Math.abs(a.dy)<Math.abs(a.dx)*.55&&Math.abs(b.dy)<Math.abs(b.dx)*.55&&overlap>Math.min(u.w,v.w)*.30&&Math.abs(u.cy-v.cy)>scale*.065&&Math.abs(u.cy-v.cy)<scale*.62)return {text:"=",sure:true}}
 if(p.length===2&&H.length===1&&V.length===1){const a=bounds([p[H[0].i]]),b=bounds([p[V[0].i]]);if(b.cx>a.l+a.w*.16&&b.cx<a.r-a.w*.16&&a.cy>b.t+b.h*.17&&a.cy<b.b-b.h*.17)return {text:"+",sure:true}}
 if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
+// A y has two upper arms meeting at a fork and a descending tail.
+if(context!=="numeric"&&p.length===2&&h>scale*.35&&w>scale*.20){
+ for(let i=0;i<2;i++){
+  const arm=p[i],tail=p[1-i],a=arm[0],b=arm.at(-1),v=arm.reduce((u,z)=>z[1]>u[1]?z:u,arm[0]),tb=bounds([tail]);
+  const fork=v[1]-Math.max(a[1],b[1])>h*.23&&Math.abs(a[0]-b[0])>w*.48&&v[0]>Math.min(a[0],b[0])+w*.14&&v[0]<Math.max(a[0],b[0])-w*.14;
+  const end=tail[0][1]<tail.at(-1)[1]?tail[0]:tail.at(-1),bottom=tail[0][1]>tail.at(-1)[1]?tail[0]:tail.at(-1);
+  if(fork&&Math.hypot(end[0]-v[0],end[1]-v[1])<h*.28&&bottom[1]-v[1]>h*.22&&tb.h>h*.26)return {text:"y",sure:true};
+ }
+}
 // Curved two-stroke x (common textbook handwriting): opposite diagonals with an interior crossing.
 if(p.length===2&&w>scale*.24&&h>scale*.27){
  const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]);
