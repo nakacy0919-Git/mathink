@@ -30,8 +30,48 @@ function read(paths,context="algebra",depth=0){if(!paths.length||depth>3)return 
  if(rest.length){const a=g.MathInkFreeInk?.recognize(rest,context);if(!a)return null;tokens.push(...a.tokens)}
  tokens.sort((a,b)=>a.box.cx-b.box.cx);return {text:tokens.map(t=>t.text).join(""),sure:tokens.every(t=>t.sure),tokens,count:tokens.length};
 }
+
+// Fraction-specific recognizer. The bar is a spatial separator, not a character.
+// Numeric subexpressions use the trained digit model without competing alphabet labels.
+function digitRun(paths){
+ const items=paths.filter(p=>p.length).map(p=>({p,...box([p])}));if(!items.length)return null;
+ const all=box(paths),h=all.h;if(h<.012)return null;
+ const parent=items.map((_,i)=>i),find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
+ const near=(a,b)=>{let d=Infinity;for(const p of a.p)for(const q of b.p)d=Math.min(d,Math.hypot(p[0]-q[0],p[1]-q[1]));return d};
+ for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j],overlap=Math.min(a.r,b.r)-Math.max(a.l,b.l),minW=Math.min(a.w,b.w),vgap=Math.max(a.t-b.b,b.t-a.b,0),gap=Math.max(a.l-b.r,b.l-a.r,0);
+  const full=a.h>h*.69&&b.h>h*.69;
+  if(vgap<h*.15&&overlap>=Math.max(.006,minW*.20)&&Math.abs(a.cx-b.cx)<h*.80||(!full&&gap<h*.17&&near(a,b)<h*.23)||(!full&&overlap>=-h*.08&&Math.abs(a.cx-b.cx)<h*.20&&vgap<h*.18))parent[find(j)]=find(i);
+ }
+ const clusters=new Map();items.forEach((a,i)=>{const k=find(i);if(!clusters.has(k))clusters.set(k,[]);clusters.get(k).push(a.p)});
+ const groups=[...clusters.values()].sort((a,b)=>box(a).cx-box(b).cx);
+ const out=[];
+ for(const ps of groups){const b=box(ps),span=Math.max(b.w,b.h);if(span<.012)return null;const p=ps.map(st=>st.map(([x,y])=>[(x-b.l)/span*.74+.13,(y-b.t)/span*.74+.13]));const d=g.MathInkDigitRecognize?.(p);
+  if(!d)return null;out.push({text:String(d.digit),sure:d.confidence>=.77&&d.margin>=.30&&d.votes>=2,confidence:d.confidence,box:b});
+ }
+ return {text:out.map(x=>x.text).join(""),sure:out.every(x=>x.sure),tokens:out};
+}
+function readFraction(paths){
+ const items=paths.filter(p=>p.length).map((p,i)=>({p,i,...box([p])}));if(!items.length)return null;
+ const full=box(paths);const bars=items.filter(z=>z.w>=Math.max(.023,full.w*.37)&&z.h<=Math.max(.006,z.w*.22)&&straight(z.p)>=.80).sort((a,b)=>b.w-a.w);
+ // A complete fraction must contain a bar with digit-height ink on BOTH sides.
+ for(const bar of bars){
+  const above=[],below=[],outside=[];for(const z of items){if(z===bar)continue;
+    if(z.cx<bar.l-bar.w*.30||z.cx>bar.r+bar.w*.30){outside.push(z);continue}
+    if(z.cy<bar.cy&&z.b<=bar.cy+bar.w*.09)above.push(z.p);else if(z.cy>bar.cy&&z.t>=bar.cy-bar.w*.09)below.push(z.p);else outside.push(z)
+  }
+  if(!above.length||!below.length||outside.length)continue;
+  const a=box(above),b=box(below);
+  if(a.h<.018||b.h<.018||Math.abs(a.cx-b.cx)>bar.w*.67||Math.max(a.w,b.w)>bar.w*1.65||bar.cy-a.b>Math.max(a.h,b.h)*1.2||b.t-bar.cy>Math.max(a.h,b.h)*1.2)continue;
+  const n=digitRun(above),d=digitRun(below);if(!n||!d)continue;
+  return {text:n.text+"/"+d.text,sure:n.sure&&d.sure,kind:"fraction",numerator:n,denominator:d};
+ }
+ // Without a complete bar structure, do not mistake an unfinished numerator for a final fraction.
+ if(bars.length)return {text:"",sure:false,incomplete:true};
+ const whole=digitRun(paths);return whole?{...whole,kind:"integer"}:null;
+}
+
 function format(el,text){el.replaceChildren();const s=String(text).replace(/−/g,"-");const re=/(\d+\/\d+|√(?:\d+|\([^()]+\))|\^\d+|[xyXYab])/g;
  function node(cls,txt){const n=document.createElement("span");n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
  let i=0;for(const m of s.matchAll(re)){if(m.index>i)el.append(document.createTextNode(s.slice(i,m.index).replace(/-/g,"−")));const t=m[0];if(/^\d+\/\d+$/.test(t)){const [a,b]=t.split("/"),f=node("mi-fraction");f.setAttribute("aria-label",a+"/"+b);f.append(node("mi-num",a),node("mi-den",b));el.append(f)}else if(t[0]==="√"){const f=node("mi-root"),v=t.slice(1);f.append(node("mi-radical","√"),node("mi-radicand",v.startsWith("(")?v.slice(1,-1):v));el.append(f)}else if(t[0]==="^"){const n=document.createElement("sup");n.textContent=t.slice(1);el.append(n)}else el.append(node("math-var",t));i=m.index+t.length}if(i<s.length)el.append(document.createTextNode(s.slice(i).replace(/-/g,"−")))}
-g.MathInkSpatial={structures,read,format};
+g.MathInkSpatial={structures,read,format,readFraction,digitRun};
 })(typeof window==="undefined"?globalThis:window);
