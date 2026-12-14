@@ -15,9 +15,9 @@ function transform(paths,angle,shear,smooth){const b=box(paths),c=Math.cos(angle
  const u=x-b.cx,v=y-b.cy;return [b.cx+c*u-s*v+shear*v,b.cy+s*u+c*v]
 }))}
 function decode(paths,context){return g.MathInkSpatial?.read(paths,context)||g.MathInkFreeInk?.recognize(paths,context)}
-function candidates(paths,context="linear",force=false){
+function candidates(paths,context="linear",force=false,primary=null){
  const id=key(paths,context),hit=cache.get(id);if(hit&&(!force||hit.full))return hit;
- const base=decode(paths,context),initial={text:base?.text||"",sure:!!base?.sure};
+ const base=primary||decode(paths,context),initial={text:base?.text||"",sure:!!base?.sure};
  if(!force&&initial.sure&&syntax(initial.text,context)){const result={...initial,choices:[],full:false};remember(id,result);return result}
  const votes=new Map();
  function add(r,weight){if(!r||!syntax(r.text,context))return;const prev=votes.get(r.text)||{text:r.text,votes:0,strong:0,score:0};prev.votes++;prev.strong+=r.sure?1:0;prev.score+=weight*(r.sure?1:.25);votes.set(r.text,prev)}
