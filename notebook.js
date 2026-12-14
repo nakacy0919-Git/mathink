@@ -44,7 +44,7 @@ function read(paths,context="algebra"){
  }
  return rows.sort((a,b)=>a.cy-b.cy).map(row=>{const a=spatial.read(row.paths,context);return {...row,...box(row.paths),text:a?.text||"",sure:!!a?.sure}})
 }
-function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
+function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal={test:s=>/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/.test(s)||/^\([+-]?\d+\/[1-9]\d*\)$/.test(s)};return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
 function validate(rows,q,M=g.MathInkStudioMath){if(q.type==="system"){const solved=new Set();const out=rows.map(row=>{if(!row.sure||!row.text)return {...row,state:"uncertain"};const v=M.systemRow(row.text,q.solution);if(!v)return {...row,state:"uncertain"};if(!v.valid)return {...row,state:"review"};v.solved.forEach(x=>solved.add(x));return {...row,state:"good",solved:v.solved}});return {rows:out,complete:out.length>0&&out.every(r=>r.state==="good")&&solved.has("x")&&solved.has("y"),good:out.filter(r=>r.state==="good").length,solved:[...solved]};}const relation=q.type==="steps"||q.type==="ineq";
  const out=rows.map((row,i)=>{if(!row.sure||!row.text)return {...row,state:"uncertain"};const text=row.text;
   if(relation){
