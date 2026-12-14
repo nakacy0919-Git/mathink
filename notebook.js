@@ -18,8 +18,17 @@ function split(paths){
 }
 function read(paths,context="algebra"){
  const spatial=g.MathInkSpatial;if(!spatial)return split(paths).map(row=>{const a=g.MathInkFreeInk?.recognize(row.paths,context);return {...row,text:a?.text||"",sure:!!a?.sure}});
- const {structures,rest}=spatial.structures(paths);const map=new Map();const proxies=structures.map(s=>{const proxy=[[s.cx,s.cy-Math.min(s.h*.35,.065)],[s.cx,s.cy+Math.min(s.h*.35,.065)]];map.set(proxy,s.paths);return proxy});
- return split([...rest,...proxies]).map(row=>{const actual=row.paths.flatMap(p=>map.get(p)||[p]);const a=spatial.read(actual,context);return {...row,...box(actual),paths:actual,text:a?.text||"",sure:!!a?.sure}})
+ const {structures,rest}=spatial.structures(paths);
+ const rows=split(rest);
+ for(const part of structures){
+  let best=null,score=Infinity;
+  for(const row of rows){const gap=Math.max(row.l-part.r,part.l-row.r,0),overlap=Math.min(row.r,part.r)-Math.max(row.l,part.l),dy=Math.abs(row.cy-part.cy);
+   const limit=Math.max(row.h*.55,part.h*.32)+.014;
+   if(overlap>Math.min(row.w,part.w)*.12||dy>limit||gap>Math.max(.25,part.h*1.8,row.h*2.5))continue;
+   const cost=dy/Math.max(limit,.01)+gap/Math.max(.25,part.h)*.20;if(cost<score){score=cost;best=row}}
+  if(best){best.paths.push(...part.paths);Object.assign(best,box(best.paths))}else rows.push({...part,paths:part.paths.slice()});
+ }
+ return rows.sort((a,b)=>a.cy-b.cy).map(row=>{const a=spatial.read(row.paths,context);return {...row,...box(row.paths),text:a?.text||"",sure:!!a?.sure}})
 }
 function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
 function validate(rows,q,M=g.MathInkStudioMath){const relation=q.type==="steps"||q.type==="ineq";let previous=q.base,blocked=false;
