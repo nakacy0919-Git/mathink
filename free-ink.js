@@ -13,6 +13,7 @@ const leading=sign&&mixed&&sign.l<other.l-h*.10&&sign.cx<other.cx-h*.10&&overlap
 const cap=sign&&mixed&&other.h>h*.65&&other.w>h*.20&&other.w<other.h*.65&&sign.cy>=other.t-other.h*.13&&sign.cy<=other.t+other.h*.29&&sign.l>=other.l-other.h*.12&&sign.l<=other.r+other.h*.08&&sign.r>other.r-other.h*.10;
 if((attach||cap)&&close&&!leading&&overlap>score){score=overlap;best=z}}
 if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
+function crosses(a,b){for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++){const p=a[i-1],q=b[j-1],u=[a[i][0]-p[0],a[i][1]-p[1]],v=[b[j][0]-q[0],b[j][1]-q[1]],d=u[0]*v[1]-u[1]*v[0];if(Math.abs(d)<1e-10)continue;const dx=q[0]-p[0],dy=q[1]-p[1],t=(dx*v[1]-dy*v[0])/d,k=(dx*u[1]-dy*u[0])/d;if(t>=-.04&&t<=1.04&&k>=-.04&&k<=1.04)return true}return false}
 function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.78&&Math.abs(a.dy)<Math.abs(a.dx)*.36&&Math.abs(a.dx)>scale*.19);
 const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.abs(a.dy)*.28&&Math.abs(a.dy)>scale*.35);
 const D=q.filter(a=>a.straight>.82&&Math.abs(a.dx)>scale*.16&&Math.abs(a.dy)>scale*.22);
@@ -27,21 +28,24 @@ if(p.length===2&&w>scale*.24&&h>scale*.27){
  const overlapX=Math.min(u.r,v.r)-Math.max(u.l,v.l),overlapY=Math.min(u.b,v.b)-Math.max(u.t,v.t);
  if(opposite&&overlapX>w*.4&&overlapY>h*.4&&a.straight>.38&&b.straight>.38)return {text:context==="numeric"?"×":"x",sure:true}
 }
+if(context==="linear"&&p.length===2&&h>scale*.22&&w>scale*.20){const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]);if(a.dx*a.dy*b.dx*b.dy<0&&Math.min(u.w,v.w)>w*.35&&Math.min(u.h,v.h)>h*.40&&crosses(p[0],p[1]))return {text:"x",sure:true}}
 if(p.length===1&&H.length===1&&w>h*2.5)return {text:"-",sure:true};
 if(p.length===3&&H.length===1&&p.filter(a=>Math.max(bounds([a]).w,bounds([a]).h)<scale*.15).length===2)return {text:"÷",sure:true};
 const normalized=p.map(st=>st.map(([x,y])=>[(x-box.l)/span*.74+.13,(y-box.t)/span*.74+.13]));
 const allowed=context==="linear"?"xy+-=/√()[]{}<>≤≥|^":context==="numeric"?"+-=/√()[]{}<>≤≥|^π×÷.":"xysincota+-=/√()[]{}<>≤≥|^π×÷.";const sym=g.MathInkStudioSymbol?.(normalized,allowed);
 const digit=g.MathInkDigitRecognize?.(normalized);
 if(p.length===1&&V.length===1)return {text:"1",sure:true,vertical:true};
+if(context==="linear"&&p.length===1&&h>scale*.48&&w<h*.40&&Math.abs(q[0].dy)>h*.82&&q[0].straight>.66&&digit?.digit===1&&digit.confidence>.65)return {text:"1",sure:true};
+if(context==="linear"&&digit&&digit.confidence>.92&&digit.margin>.60&&digit.votes===3)return {text:String(digit.digit),sure:true};
 if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<4.8&&sym.margin>.7&&(!digit||digit.confidence<.83||sym.distance<1.35&&sym.margin>1.7))return {text:sym.label,sure:true};
 if(digit&&digit.confidence>=.78&&digit.margin>=.32&&digit.votes>=2)return {text:String(digit.digit),sure:true};
-if(sym&&sym.label!=="."&&sym.distance<6&&sym.margin>1.1)return {text:sym.label,sure:true};
+if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<6&&sym.margin>1.1)return {text:sym.label,sure:true};
 return {text:"?",sure:false}}
-function recognize(paths,context="algebra"){const zs=group(paths);if(!zs.length)return null;const hs=zs.map(z=>z.h).filter(h=>h>.025).sort((a,b)=>a-b),scale=hs[Math.floor(hs.length*.68)]||.2;
+function recognize(paths,context="algebra"){let restore=null;if(context==="linear"&&paths.length){const b=bounds(paths),hs=paths.map(p=>bounds([p]).h).filter(h=>h>b.h*.24).sort((a,b)=>a-b),h=hs[Math.floor(hs.length*.65)]||b.h;if(h>1e-6){const k=.20/h;restore={k,l:b.l,t:b.t};paths=paths.map(p=>p.map(([x,y])=>[(x-b.l)*k+b.l,(y-b.t)*k+b.t]));}}const zs=group(paths);if(!zs.length)return null;const hs=zs.map(z=>z.h).filter(h=>h>.025).sort((a,b)=>a-b),scale=hs[Math.floor(hs.length*.68)]||.2;
 const tokens=zs.map(z=>({...classify(z,scale,context),box:z}));
 // Paired vertical strokes around an expression denote absolute value, not 1.
 if(tokens.length>=3&&tokens[0].vertical&&tokens.at(-1).vertical&&tokens[0].box.h>=scale*.9&&tokens.at(-1).box.h>=scale*.9&&tokens[0].box.h>scale*1.13&&tokens.at(-1).box.h>scale*1.13){tokens[0].text=tokens.at(-1).text="|"}
 let text="",last=null;for(const a of tokens){const z=a.box;if(last&&/^[0-9xy)]$/.test(last.text)&&/^[0-9]$/.test(a.text)&&z.h<last.box.h*.68&&z.b<last.box.t+last.box.h*.52)text+="^";text+=a.text;last=a}
-return {text,sure:tokens.every(t=>t.sure),count:tokens.length,tokens}}
+if(restore){const {k,l,t}=restore;for(const token of tokens){const ps=token.box.paths.map(p=>p.map(([x,y])=>[(x-l)/k+l,(y-t)/k+t]));token.box={paths:ps,...bounds(ps)}}}return {text,sure:tokens.every(t=>t.sure),count:tokens.length,tokens}}
 g.MathInkFreeInk={group,recognize};
 })(typeof window==="undefined"?globalThis:window);
