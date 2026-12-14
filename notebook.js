@@ -1,0 +1,32 @@
+/* Notebook layout and independent multi-step validation. Coordinates are in canvas-height units. */
+(function(g){"use strict";
+function box(paths){let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const p of paths)for(const [x,y] of p){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}return {l,r,t,b,w:r-l,h:b-t,cx:(l+r)/2,cy:(t+b)/2}}
+function median(a){const v=a.slice().sort((a,b)=>a-b);return v[Math.floor(v.length/2)]}
+function split(paths){
+ const strokes=paths.filter(p=>p.length).map((p,i)=>({p,i,...box([p])}));if(!strokes.length)return [];
+ const tall=strokes.filter(z=>z.h>.025),height=median(tall.map(z=>z.h))||.12;
+ const core=strokes.filter(z=>z.h>=Math.max(.014,height*.43)).sort((a,b)=>a.cy-b.cy);
+ const rows=[];
+ for(const z of core){let best=null,dist=Infinity;for(const row of rows){const center=median(row.core.map(x=>x.cy)),h=median(row.core.map(x=>x.h));const d=Math.abs(z.cy-center);if(d<Math.max(.012,Math.min(height,h)*.60)&&d<dist){best=row;dist=d}}if(!best){best={core:[],all:[]};rows.push(best)}best.core.push(z);best.all.push(z)}
+ if(!rows.length)rows.push({core:strokes.slice(),all:strokes.slice()});
+ const included=new Set(rows.flatMap(row=>row.all.map(z=>z.i)));
+ for(const z of strokes){if(included.has(z.i))continue;let best=null,score=Infinity;
+  for(const row of rows){const c=median(row.core.map(x=>x.cy)),h=median(row.core.map(x=>x.h))||height;const dist=Math.abs(z.cy-c)/Math.max(.025,h);const near=Math.min(...row.core.map(x=>Math.max(x.l-z.r,z.l-x.r,0)))/Math.max(.025,h);const cost=dist+Math.min(near,3)*.06;if(cost<score){score=cost;best=row}}
+  if(best)best.all.push(z)
+ }
+ return rows.map(row=>{const p=row.all.sort((a,b)=>a.i-b.i).map(z=>z.p);return {paths:p,...box(p)}}).sort((a,b)=>a.cy-b.cy);
+}
+function read(paths,context="algebra"){return split(paths).map(row=>{const a=g.MathInkFreeInk?.recognize(row.paths,context);return {...row,text:a?.text||"",sure:!!a?.sure}})}
+function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
+function validate(rows,q,M=g.MathInkStudioMath){const relation=q.type==="steps"||q.type==="ineq";let previous=q.base,blocked=false;
+ const out=rows.map((row,i)=>{if(blocked)return {...row,state:"pending"};if(!row.sure||!row.text){blocked=true;return {...row,state:"uncertain"}}const text=row.text;
+  if(relation){if(!M.equivalent(text,previous)){blocked=true;return {...row,state:"review"}}previous=text;return {...row,state:"good",final:isFinal(text,q,M)}}
+  // Standalone arithmetic: every line must be equivalent to the goal. A leading '=' is conventional.
+  const clean=text.replace(/^=/,""),parts=clean.split("=");const eq=q.type==="expr"?M.expressionEqual:M.numberEqual;
+  if(!parts.every(p=>p&&eq(p,q.goal))){blocked=true;return {...row,state:"review"}}
+  return {...row,state:"good",final:i===rows.length-1}
+ });
+ return {rows:out,complete:out.length>0&&!blocked&&!!out.at(-1).final,good:out.filter(r=>r.state==="good").length};
+}
+g.MathInkNotebook={split,read,validate,isFinal};
+})(typeof window==="undefined"?globalThis:window);
