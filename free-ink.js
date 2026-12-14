@@ -6,26 +6,30 @@ function line(p){const a=p[0],b=p.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(
 function group(paths){const p=paths.filter(p=>p.length).map(p=>({paths:[p],...bounds([p])}));if(!p.length)return [];
 const heights=p.map(a=>a.h).filter(h=>h>.025).sort((a,b)=>a-b);const h=heights.length?heights[Math.floor(heights.length*.65)]:.2;
 const gap=Math.max(.012,h*.09);p.sort((a,b)=>a.l-b.l);
-const groups=[];for(const a of p){let best=null,score=-Infinity;for(const z of groups){const overlap=Math.min(a.r,z.r)-Math.max(a.l,z.l),vgap=Math.max(a.t-z.b,z.t-a.b,0),hd=Math.abs(a.cx-z.cx);const narrow=Math.min(a.w,z.w)<h*.13;const attach=overlap>=Math.min(a.w,z.w)*.23&&overlap>=-gap || narrow&&hd<h*.28&&overlap>=-gap;const close=vgap<h*.72;if(attach&&close&&overlap>score){score=overlap;best=z}}
+const groups=[];for(const a of p){let best=null,score=-Infinity;for(const z of groups){const overlap=Math.min(a.r,z.r)-Math.max(a.l,z.l),vgap=Math.max(a.t-z.b,z.t-a.b,0),hd=Math.abs(a.cx-z.cx);const narrow=Math.min(a.w,z.w)<h*.13;const attach=overlap>=Math.min(a.w,z.w)*.23&&overlap>=-gap || narrow&&hd<h*.28&&overlap>=-gap;const close=vgap<h*.72;
+const horizontal=z=>z.paths.length===1&&z.w>h*.22&&z.h<Math.max(.006,z.w*.25)&&line(z.paths[0]).straight>.82;
+const mixed=horizontal(a)!==horizontal(z);const sign=horizontal(a)?a:horizontal(z)?z:null,other=sign===a?z:a;
+const leading=sign&&mixed&&sign.cx<other.l+h*.08&&overlap<Math.min(sign.w,other.w)*.42&&other.h>h*.42;
+if(attach&&close&&!leading&&overlap>score){score=overlap;best=z}}
 if(best){best.paths.push(...a.paths);Object.assign(best,bounds(best.paths))}else groups.push(a)}return groups.sort((a,b)=>a.cx-b.cx)}
-function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.85&&Math.abs(a.dy)<Math.abs(a.dx)*.25&&Math.abs(a.dx)>scale*.24);
+function classify(z,scale,context){const p=z.paths,box=z,w=box.w,h=box.h,span=Math.max(w,h),q=p.map(line),H=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.78&&Math.abs(a.dy)<Math.abs(a.dx)*.36&&Math.abs(a.dx)>scale*.19);
 const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.abs(a.dy)*.28&&Math.abs(a.dy)>scale*.35);
 const D=q.filter(a=>a.straight>.82&&Math.abs(a.dx)>scale*.16&&Math.abs(a.dy)>scale*.22);
 if(span<scale*.13)return {text:".",sure:true};
 if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:true};
-if(p.length===2&&H.length===1&&V.length===1)return {text:"+",sure:true};
+if(p.length===2&&H.length===1&&V.length===1){const a=bounds([p[H[0].i]]),b=bounds([p[V[0].i]]);if(b.cx>a.l+a.w*.16&&b.cx<a.r-a.w*.16&&a.cy>b.t+b.h*.17&&a.cy<b.b-b.h*.17)return {text:"+",sure:true}}
 if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
 // Curved two-stroke x (common textbook handwriting): opposite diagonals with an interior crossing.
 if(p.length===2&&w>scale*.24&&h>scale*.27){
  const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]);
  const opposite=a.dx*a.dy*b.dx*b.dy<0&&Math.abs(a.dx)>w*.45&&Math.abs(b.dx)>w*.45&&Math.abs(a.dy)>h*.45&&Math.abs(b.dy)>h*.45;
  const overlapX=Math.min(u.r,v.r)-Math.max(u.l,v.l),overlapY=Math.min(u.b,v.b)-Math.max(u.t,v.t);
- if(opposite&&overlapX>w*.4&&overlapY>h*.4&&a.straight>.48&&b.straight>.48)return {text:context==="numeric"?"×":"x",sure:true}
+ if(opposite&&overlapX>w*.4&&overlapY>h*.4&&a.straight>.38&&b.straight>.38)return {text:context==="numeric"?"×":"x",sure:true}
 }
-if(p.length===1&&H.length===1&&w>h*3)return {text:"-",sure:true};
+if(p.length===1&&H.length===1&&w>h*2.5)return {text:"-",sure:true};
 if(p.length===3&&H.length===1&&p.filter(a=>Math.max(bounds([a]).w,bounds([a]).h)<scale*.15).length===2)return {text:"÷",sure:true};
 const normalized=p.map(st=>st.map(([x,y])=>[(x-box.l)/span*.74+.13,(y-box.t)/span*.74+.13]));
-const sym=g.MathInkStudioSymbol?.(normalized,"xysincota+-=/√()[]{}<>≤≥|^π×÷.");
+const allowed=context==="linear"?"xy+-=/√()[]{}<>≤≥|^":context==="numeric"?"+-=/√()[]{}<>≤≥|^π×÷.":"xysincota+-=/√()[]{}<>≤≥|^π×÷.";const sym=g.MathInkStudioSymbol?.(normalized,allowed);
 const digit=g.MathInkDigitRecognize?.(normalized);
 if(p.length===1&&V.length===1)return {text:"1",sure:true,vertical:true};
 if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<4.8&&sym.margin>.7&&(!digit||digit.confidence<.83||sym.distance<1.35&&sym.margin>1.7))return {text:sym.label,sure:true};
