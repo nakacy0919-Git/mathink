@@ -19,5 +19,15 @@ function segmentDist(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy,t=d?Math.m
 function resample(paths,step=.12){const out=[];for(const path of paths){if(path.length<2)continue;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/step));for(let j=0;j<=n;j++)out.push({x:a.x+(b.x-a.x)*j/n,y:a.y+(b.y-a.y)*j/n})}}return out}
 function drawingScore(paths,segments,tol=.34){const ink=resample(paths);const target=segments.flatMap(([a,b])=>resample([[a,b]]));if(!ink.length||!target.length)return {correct:false,coverage:0,precision:0};const near=p=>segments.some(([a,b])=>segmentDist(p,a,b)<tol);const precision=ink.filter(near).length/ink.length;const coverage=target.filter(p=>ink.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<tol)).length/target.length;return {correct:coverage>=.88&&precision>=.9,coverage,precision}}
 function graphSegments(f,lo=-4,hi=4,limit=5){const s=[];let last=null;for(let i=0;i<=160;i++){const x=lo+(hi-lo)*i/160,y=f(x);const p={x,y};if(Number.isFinite(y)&&Math.abs(y)<=limit){if(last&&Math.abs(y-last.y)<1)s.push([last,p]);last=p}else last=null}return s}
-g.MathInkStudioMath={parse,value,equivalent,numberEqual,expressionEqual,drawingScore,graphSegments,norm};
+// A system has a unique solution. Validate each affine consequence, not the spelling of a model solution.
+function systemRow(raw,solution){try{
+ const s=String(raw).trim(),parts=s.split("=");if(parts.length<2||parts.length>3||parts.some(p=>!p.trim()))return null;
+ const vectors=parts.map(p=>affine(parse(p)));if(vectors.some(v=>!v||v.some(x=>!Number.isFinite(x))))return null;
+ const vals=vectors.map(v=>v[0]*solution.x+v[1]*solution.y+v[2]);if(vals.some(v=>!Number.isFinite(v)))return null;
+ const valid=vals.every(v=>Math.abs(v-vals[0])<1e-8);const solved=[];
+ if(valid){const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;for(let i=0;i<parts.length;i++){const p=norm(parts[i]);if((p==="x"||p==="y")&&parts.some((z,j)=>j!==i&&literal.test(norm(z))))solved.push(p)}}
+ return {valid,solved};
+}catch{return null}}
+
+g.MathInkStudioMath={systemRow,parse,value,equivalent,numberEqual,expressionEqual,drawingScore,graphSegments,norm};
 })(typeof window==="undefined"?globalThis:window);
