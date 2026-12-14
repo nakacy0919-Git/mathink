@@ -17,6 +17,7 @@ function hook(p){
   }
   if(top<0||v[1]-start[1]<b.h*.10||v[0]<start[0]-b.h*.10||v[0]-start[0]>b.h*.8||start[1]-z[top][1]<b.h*.12)continue;
   const rise=z.slice(low,top+1);if(straight(rise)<.65)continue;
+  let reverseX=0;for(let i=1;i<=top;i++)reverseX+=Math.max(0,z[i-1][0]-z[i][0]);if(reverseX>b.h*.16)continue;
   const t=z[top],end=z.at(-1),roof=z.slice(top),hasRoof=end[0]-t[0]>=b.h*.20&&box([roof]).h<=b.h*.37&&straight(roof)>.67;
   if(top!==z.length-1&&!hasRoof)continue;
   return {left:t[0],right:hasRoof?end[0]:t[0],top:t[1],endY:end[1],bottom:v[1],h:v[1]-t[1],hasRoof};
@@ -62,20 +63,28 @@ function read(paths,context="algebra",depth=0){if(!paths.length||depth>3)return 
 
 // Fraction-specific recognizer. The bar is a spatial separator, not a character.
 // Numeric subexpressions use the trained digit model without competing alphabet labels.
-function digitRun(paths){
+function digitRun(paths,rootMode=false){
  const items=paths.filter(p=>p.length).map(p=>({p,...box([p])}));if(!items.length)return null;
  const all=box(paths),h=all.h;if(h<.012)return null;
  const parent=items.map((_,i)=>i),find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
  const near=(a,b)=>{let d=Infinity;for(const p of a.p)for(const q of b.p)d=Math.min(d,Math.hypot(p[0]-q[0],p[1]-q[1]));return d};
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j],overlap=Math.min(a.r,b.r)-Math.max(a.l,b.l),minW=Math.min(a.w,b.w),vgap=Math.max(a.t-b.b,b.t-a.b,0),gap=Math.max(a.l-b.r,b.l-a.r,0);
   const full=a.h>h*.69&&b.h>h*.69;
-  if(vgap<h*.15&&overlap>=Math.max(.006,minW*.20)&&Math.abs(a.cx-b.cx)<h*.80||(!full&&gap<h*.17&&near(a,b)<h*.23)||(!full&&overlap>=-h*.08&&Math.abs(a.cx-b.cx)<h*.20&&vgap<h*.18))parent[find(j)]=find(i);
+  if(vgap<h*.15&&overlap>=Math.max(.006,minW*.20)&&Math.abs(a.cx-b.cx)<h*.80||(!full&&gap<h*.17&&near(a,b)<h*.23)||(!full&&overlap>=-h*.08&&Math.abs(a.cx-b.cx)<h*.20&&vgap<h*.18)||(rootMode&&vgap<h*.10&&overlap>=-h*.04&&near(a,b)<h*.13&&Math.abs(a.cx-b.cx)<h*.50&&Math.min(a.w,b.w)<h*.18))parent[find(j)]=find(i);
  }
  const clusters=new Map();items.forEach((a,i)=>{const k=find(i);if(!clusters.has(k))clusters.set(k,[]);clusters.get(k).push(a.p)});
  const groups=[...clusters.values()].sort((a,b)=>box(a).cx-box(b).cx);
  const out=[];
  for(const ps of groups){const b=box(ps),span=Math.max(b.w,b.h);if(span<.012)return null;const p=ps.map(st=>st.map(([x,y])=>[(x-b.l)/span*.74+.13,(y-b.t)/span*.74+.13]));const d=g.MathInkDigitRecognize?.(p);
-  if(!d)return null;out.push({text:String(d.digit),sure:d.confidence>=.77&&d.margin>=.30&&d.votes>=2,confidence:d.confidence,box:b});
+  if(!d)return null;
+  let chosen=d.digit,sure=d.confidence>=.77&&d.margin>=.30&&d.votes>=2;
+  if(rootMode&&b.w/b.h<.82&&b.w/b.h>.12&&ps.length===1){
+   const aspect=b.w/b.h,variants=[.52,.68,.80].map(a=>g.MathInkDigitRecognize?.(p.map(st=>st.map(([x,y])=>[(x-.5)*a/aspect+.5,y])))).filter(Boolean);
+   const scores=Array(10).fill(0);for(const m of [d,...variants])for(const v of m.alternatives)scores[v.d]+=v.p;
+   const rank=scores.map((v,d)=>({v,d})).sort((a,b)=>b.v-a.v);
+   if(rank[0].v>=2.8&&rank[0].v-rank[1].v>=1.5&&(!sure||rank[0].d===chosen||d.confidence<.94)){chosen=rank[0].d;sure=true}
+  }
+  out.push({text:String(chosen),sure,confidence:d.confidence,box:b});
  }
  return {text:out.map(x=>x.text).join(""),sure:out.every(x=>x.sure),tokens:out};
 }
@@ -105,8 +114,10 @@ function readRoot(paths){
  const items=paths.filter(p=>p.length).map((p,i)=>({p,i,...box([p])}));if(!items.length)return null;
  const parts=radicalParts(items);
  if(parts.length!==1){
-  if(parts.length>1||items.some(z=>hook(z.p)))return {text:"",sure:false,incomplete:parts.length===0};
+  if(parts.length>1)return {text:"",sure:false};
   const generic=g.MathInkFreeInk?.recognize(paths,"numeric"),digits=digitRun(paths);
+  const unfinished=items.some(z=>{const r=hook(z.p);return r&&(r.hasRoof||!generic?.sure||!/^\d+$/.test(generic.text))});
+  if(unfinished)return {text:"",sure:false,incomplete:true};
   if(generic?.sure&&/^[+-]?\d+$/.test(generic.text))return {...generic,kind:"integer"};
   if(digits?.sure&&/^\d+$/.test(digits.text)&&(!generic?.sure||generic.text===digits.text))return {...digits,kind:"integer"};
   return {text:"",sure:false};
@@ -114,13 +125,13 @@ function readRoot(paths){
  const r=parts[0],remaining=items.filter(z=>!r.paths.includes(z.p));
  // Do not silently absorb trailing ink or an incomplete radicand.
  if(remaining.some(z=>z.cx>=r.hook.left||z.r>r.hook.left+r.hook.h*.12||z.cy<r.t-r.hook.h*.20||z.cy>r.b+r.hook.h*.20))return {text:"",sure:false};
- const rad=digitRun(r.inside);if(!rad||!rad.sure||!/^\d+$/.test(rad.text))return {text:"",sure:false};
+ const rad=digitRun(r.inside,true);if(!rad||!rad.sure||!/^\d+$/.test(rad.text))return {text:"",sure:false};
  let prefix="";
  if(remaining.length){
   const minus=remaining.filter(z=>z.w>r.hook.h*.20&&z.h<z.w*.23&&straight(z.p)>.83);
   if(minus.length>1||minus.length&&remaining.some(z=>z!==minus[0]&&z.cx<minus[0].cx))return {text:"",sure:false};
   const rest=remaining.filter(z=>!minus.includes(z)).map(z=>z.p);
-  if(rest.length){const n=digitRun(rest);if(!n?.sure)return {text:"",sure:false};prefix=n.text}
+  if(rest.length){const n=digitRun(rest,true);if(!n?.sure)return {text:"",sure:false};prefix=n.text}
   if(minus.length)prefix="-"+prefix;
  }
  return {text:prefix+"√"+rad.text,sure:true,kind:"root"};
