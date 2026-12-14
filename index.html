@@ -57,8 +57,84 @@ new ResizeObserver(()=>slots.forEach(render)).observe($("paper"));
 const N=28, tmp=document.createElement("canvas");tmp.width=tmp.height=96;const tc=tmp.getContext("2d",{willReadFrequently:true}), normalized=document.createElement("canvas");normalized.width=normalized.height=N;const nc=normalized.getContext("2d",{willReadFrequently:true});
 function features(){const im=tc.getImageData(0,0,96,96).data;let x0=96,y0=96,x1=-1,y1=-1;for(let y=0;y<96;y++)for(let x=0;x<96;x++)if(im[(y*96+x)*4+3]>55){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}if(x1<0)return null;const w=x1-x0+1,h=y1-y0+1,scale=22/Math.max(w,h);nc.clearRect(0,0,N,N);nc.drawImage(tmp,x0,y0,w,h,(N-w*scale)/2,(N-h*scale)/2,w*scale,h*scale);const a=nc.getImageData(0,0,N,N).data;const mask=new Uint8Array(N*N);let count=0;for(let i=0;i<mask.length;i++){mask[i]=a[i*4+3]>55?1:0;count+=mask[i]}const dist=new Float32Array(N*N);dist.fill(99);for(let i=0;i<mask.length;i++)if(mask[i])dist[i]=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++){let i=y*N+x;if(x)dist[i]=Math.min(dist[i],dist[i-1]+1);if(y)dist[i]=Math.min(dist[i],dist[i-N]+1);if(x&&y)dist[i]=Math.min(dist[i],dist[i-N-1]+1.4);if(x<N-1&&y)dist[i]=Math.min(dist[i],dist[i-N+1]+1.4)}for(let y=N-1;y>=0;y--)for(let x=N-1;x>=0;x--){let i=y*N+x;if(x<N-1)dist[i]=Math.min(dist[i],dist[i+1]+1);if(y<N-1)dist[i]=Math.min(dist[i],dist[i+N]+1);if(x<N-1&&y<N-1)dist[i]=Math.min(dist[i],dist[i+N+1]+1.4);if(x&&y<N-1)dist[i]=Math.min(dist[i],dist[i+N-1]+1.4)}return {mask,dist,count,aspect:w/h}}
 const shapes=[["50,12 30,15 20,35 20,65 30,85 50,90 70,80 80,55 76,28 62,14 50,12"],["32,30 53,12 53,88","48,14 48,88","25,32 51,12 51,88 75,88"],["24,30 28,18 45,12 65,15 75,29 68,46 25,88 77,88"],["24,18 69,15 75,29 65,43 48,48 67,50 78,65 70,83 51,89 27,82"],["62,12 21,61 80,61|64,12 64,89","24,12 24,58 76,58|65,15 65,89"],["76,15 31,15 24,48 48,42 67,47 77,63 70,82 49,90 25,82"],["71,14 48,18 30,36 24,61 29,80 46,89 66,83 77,67 70,52 50,48 27,57"],["22,15 78,15 44,88","22,15 78,15 44,88|36,52 65,52"],["50,49 29,35 29,20 49,12 68,17 75,32 64,44 36,60 25,73 34,86 51,90 70,84 77,70 64,57 50,49"],["73,48 51,53 30,45 24,29 34,16 53,12 70,22 77,41 72,66 58,83 38,90"]];
-const templates=[];for(let d=0;d<10;d++){for(const f of ["Arial","Georgia","Courier New","Verdana","Trebuchet MS"]){for(const style of ["normal","italic"]){tc.clearRect(0,0,96,96);tc.font=style+" 78px "+f;tc.textAlign="center";tc.textBaseline="middle";tc.fillStyle="#111";tc.fillText(d,48,49);const feat=features();if(feat)templates.push({digit:String(d),...feat})}}for(const shape of shapes[d])for(const lean of [-.12,0,.12]){tc.clearRect(0,0,96,96);tc.strokeStyle="#111";tc.lineWidth=5;tc.lineCap="round";tc.lineJoin="round";for(const stroke of shape.split("|")){tc.beginPath();stroke.split(" ").forEach((v,i)=>{const [x,y]=v.split(",").map(Number);const X=x*.9+(50-y)*lean;i?tc.lineTo(X,y*.9):tc.moveTo(X,y*.9)});tc.stroke()}const feat=features();if(feat)templates.push({digit:String(d),...feat})}}
-function classify(s){draw(tc,s.paths,96,96);const f=features();if(!f||f.count<5)return null;const scores=Array(10).fill(Infinity);for(const t of templates){let a=0,b=0;for(let i=0;i<N*N;i++){if(f.mask[i])a+=t.dist[i];if(t.mask[i])b+=f.dist[i]}const score=a/f.count+b/t.count+.45*Math.abs(Math.log(f.aspect/t.aspect));const d=+t.digit;scores[d]=Math.min(scores[d],score)}const rank=scores.map((v,d)=>({v,d})).sort((a,b)=>a.v-b.v);return {digit:rank[0].d,uncertain:rank[0].v>3.5||rank[1].v-rank[0].v<.25}}
+
+/* Cover Japanese open 4, closed triangular 4, and common 9 variants. */
+shapes[4].push(
+"37,10 18,58 83,58|66,13 66,91",
+"25,13 22,56 83,56|64,12 64,89",
+"54,13 20,60 83,60|62,21 62,90",
+"66,10 20,61 82,61|66,10 66,92",
+"66,10 20,60 66,60 66,10 66,92",
+"63,10 22,59 65,59 65,91",
+"35,10 20,57 79,57|64,27 64,92",
+"24,13 25,58 80,58|65,29 65,90",
+"63,12 19,58 82,58|62,8 62,92",
+"58,9 25,55 77,55|57,12 64,91",
+"67,11 24,58 67,58 67,91",
+"66,12 24,60 66,60 66,90|66,12 66,60",
+"38,11 23,60 73,60|63,16 66,89",
+"48,10 18,58 84,58|65,21 65,93",
+"63,11 20,60 84,60|62,36 62,92"
+);
+shapes[9].push(
+"75,40 67,18 49,11 30,16 21,32 26,49 44,56 66,48 75,32 73,65 55,87",
+"72,49 54,54 35,50 24,36 28,20 43,12 60,14 72,27 74,50 74,90",
+"70,40 63,20 45,15 30,21 24,36 32,48 50,52 69,40|70,40 69,89",
+"75,44 53,55 33,47 25,31 35,15 56,13 72,26 75,44 66,68 47,89",
+"68,46 48,53 31,45 25,30 36,15 55,14 68,26 68,46|68,46 64,92"
+);
+function parseShape(shape){return shape.split("|").map(stroke=>stroke.split(" ").map(v=>v.split(",").map(Number)))}
+function simplifyPath(points,epsilon){
+ if(points.length<=2)return points;
+ const a=points[0],b=points[points.length-1],dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
+ let max=0,index=0;
+ for(let i=1;i<points.length-1;i++){const p=points[i],t=den?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)):0;const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);if(d>max){max=d;index=i}}
+ if(max<=epsilon)return [a,b];
+ return simplifyPath(points.slice(0,index+1),epsilon).slice(0,-1).concat(simplifyPath(points.slice(index),epsilon));
+}
+function strokeGeometry(paths){
+ const all=paths.flat();if(all.length<3)return {bar:0,cross:0,tail:0,loop:0,diag:0};
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const [x,y] of all){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
+ const w=maxX-minX,h=maxY-minY;if(w<1e-6||h<1e-6)return {bar:0,cross:0,tail:0,loop:0,diag:0};
+ const clean=paths.map(p=>simplifyPath(p.map(([x,y])=>[(x-minX)/w,(y-minY)/h]),.038));
+ const segments=[];for(const p of clean)for(let i=1;i<p.length;i++){const [x0,y0]=p[i-1],[x1,y1]=p[i],dx=x1-x0,dy=y1-y0;segments.push({x0,y0,x1,y1,dx,dy})}
+ let bar=0,cross=0,tail=0,loop=0,diag=0;
+ for(const b of segments){const y=(b.y0+b.y1)/2,lo=Math.min(b.x0,b.x1),hi=Math.max(b.x0,b.x1);if(Math.abs(b.dy)>.17||Math.abs(b.dx)<.42||y<.36||y>.79)continue;
+   for(const v of segments){const top=Math.min(v.y0,v.y1),bottom=Math.max(v.y0,v.y1);if(Math.abs(v.dx)>.22||Math.abs(v.dy)<.28||bottom<y+.18||top>y+.09)continue;const t=Math.max(0,Math.min(1,(y-v.y0)/v.dy)),x=v.x0+t*v.dx;if(x<.45||x<lo-.07||x>hi+.08)continue;bar=Math.max(bar,Math.abs(b.dx));cross=Math.max(cross,Math.min(1,Math.abs(b.dx)*.7+(bottom-y)*1.2+(y-top)*.5));tail=Math.max(tail,bottom-y)}
+ }
+ for(const q of segments){if(q.dx*q.dy<0&&Math.abs(q.dx)>.35&&Math.abs(q.dy)>.28&&Math.min(q.y0,q.y1)<.35&&Math.max(q.y0,q.y1)>.42)diag=Math.max(diag,Math.min(1,Math.abs(q.dx)+Math.abs(q.dy)))}
+ // A rounded upper loop is evidence for 9, but never enough on its own.
+ for(const p of clean){for(let i=0;i<p.length-3;i++)for(let j=i+3;j<p.length;j++){if(Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1])>.19)continue;const a=p.slice(i,j+1);let ax=1,ay=1,bx=0,by=0;for(const [x,y] of a){ax=Math.min(ax,x);ay=Math.min(ay,y);bx=Math.max(bx,x);by=Math.max(by,y)}if(bx-ax>.46&&by-ay>.25&&by<.79)loop=Math.max(loop,Math.min(1,(bx-ax+by-ay)/1.2))}}
+ return {bar,cross,tail,loop,diag};
+}
+const templates=[];
+for(let d=0;d<10;d++){
+ for(const f of ["Arial","Georgia","Courier New","Verdana","Trebuchet MS"])for(const style of ["normal","italic"]){tc.clearRect(0,0,96,96);tc.font=style+" 78px "+f;tc.textAlign="center";tc.textBaseline="middle";tc.fillStyle="#111";tc.fillText(d,48,49);const feat=features();if(feat)templates.push({digit:d,...feat})}
+ for(const shape of shapes[d])for(const lean of [-.16,-.08,0,.08,.16])for(const stretch of [.85,1,1.15]){
+  tc.clearRect(0,0,96,96);tc.strokeStyle="#111";tc.lineWidth=4.5;tc.lineCap="round";tc.lineJoin="round";
+  const paths=parseShape(shape);for(const stroke of paths){tc.beginPath();stroke.forEach(([x,y],i)=>{const X=48+(x-50)*.83*stretch+(50-y)*lean,Y=y*.88;i?tc.lineTo(X,Y):tc.moveTo(X,Y)});tc.stroke()}
+  const feat=features();if(feat)templates.push({digit:d,...feat})
+ }
+}
+function classify(s){
+ const rect=s.canvas.getBoundingClientRect(),aspect=rect.width&&rect.height?rect.width/rect.height:.85;
+ const paths=s.paths.map(p=>p.map(([x,y])=>[x*Math.min(1,aspect),y*Math.min(1,1/aspect)]));
+ draw(tc,paths,96,96);const f=features();if(!f||f.count<5)return null;
+ const scores=Array(10).fill(Infinity);
+ for(const t of templates){let a=0,b=0;for(let i=0;i<N*N;i++){if(f.mask[i])a+=t.dist[i];if(t.mask[i])b+=f.dist[i]}const score=a/f.count+b/t.count+.32*Math.abs(Math.log(f.aspect/t.aspect));scores[t.digit]=Math.min(scores[t.digit],score)}
+ const g=strokeGeometry(paths);
+ // Only arbitrate ambiguous 4/9 results; use the actual ink, not the exercise answer.
+ const before=scores.map((v,d)=>({v,d})).sort((a,b)=>a.v-b.v);
+ if(before[0].d===4||before[0].d===9||Math.min(scores[4],scores[9])<=before[0].v+.45){
+   if(g.cross>.55&&g.bar>.42&&g.tail>.18){
+     const bonus=.5+.55*g.cross+.35*g.diag;
+     scores[4]=Math.max(0,scores[4]-bonus);scores[9]+=.4+.45*g.cross;
+   }else if(g.loop>.6&&g.bar<.42){scores[9]=Math.max(0,scores[9]-.3*g.loop)}
+ }
+ const rank=scores.map((v,d)=>({v,d})).sort((a,b)=>a.v-b.v);
+ const pair=(rank[0].d===4&&rank[1].d===9)||(rank[0].d===9&&rank[1].d===4);
+ return {digit:rank[0].d,uncertain:rank[0].v>3.5||rank[1].v-rank[0].v<(pair?.4:.25)};
+}
 const READ_DELAY=550,GRADE_DELAY=1500,ADVANCE_DELAY=1900;
 function unlockAudio(){if(!soundEnabled)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==="suspended")audio.resume().catch(()=>{})}catch{}}
 function playWin(){if(!soundEnabled||!audio||audio.state!=="running")return;try{const now=audio.currentTime;[523.25,659.25,783.99,1046.5].forEach((hz,i)=>{const osc=audio.createOscillator(),g=audio.createGain(),t=now+i*.075;osc.type="sine";osc.frequency.value=hz;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.15,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+.28);osc.connect(g);g.connect(audio.destination);osc.start(t);osc.stop(t+.29)})}catch{}}
