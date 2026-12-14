@@ -118,5 +118,7 @@ const tokens=zs.map(z=>({...classify(z,scale,context),box:z}));
 if(tokens.length>=3&&tokens[0].vertical&&tokens.at(-1).vertical&&tokens[0].box.h>=scale*.9&&tokens.at(-1).box.h>=scale*.9&&tokens[0].box.h>scale*1.13&&tokens.at(-1).box.h>scale*1.13){tokens[0].text=tokens.at(-1).text="|"}
 let text="",last=null;for(const a of tokens){const z=a.box;if(last&&/^[0-9xy)]$/.test(last.text)&&/^[0-9]$/.test(a.text)&&z.h<last.box.h*.68&&z.b<last.box.t+last.box.h*.52)text+="^";text+=a.text;last=a}
 if(restore){const {k,l,t}=restore;for(const token of tokens){const ps=token.box.paths.map(p=>p.map(([x,y])=>[(x-l)/k+l,(y-t)/k+t]));token.box={paths:ps,...bounds(ps)}}}return {text,sure:tokens.every(t=>t.sure),count:tokens.length,tokens}}
-g.MathInkFreeInk={group,recognize,crossShape};
+// Explicit cell boundaries remove the need for within-cell character grouping.
+function recognizeCell(paths,context="linear",scale=.12){const p=paths.filter(p=>p.length);if(!p.length)return null;const b={paths:p,...bounds(p)};return {...classify(b,Math.max(.012,scale),context),box:b}}
+g.MathInkFreeInk={group,recognize,crossShape,recognizeCell};
 })(typeof window==="undefined"?globalThis:window);
