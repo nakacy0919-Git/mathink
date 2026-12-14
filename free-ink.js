@@ -19,6 +19,7 @@ const V=q.map((a,i)=>({a,i})).filter(({a})=>a.straight>.82&&Math.abs(a.dx)<Math.
 const D=q.filter(a=>a.straight>.82&&Math.abs(a.dx)>scale*.16&&Math.abs(a.dy)>scale*.22);
 if(span<scale*.13)return {text:".",sure:true};
 if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:true};
+if(context==="linear"&&p.length===2){const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]),overlap=Math.min(u.r,v.r)-Math.max(u.l,v.l);if(a.straight>.72&&b.straight>.72&&Math.abs(a.dx)>scale*.13&&Math.abs(b.dx)>scale*.13&&Math.abs(a.dy)<Math.abs(a.dx)*.55&&Math.abs(b.dy)<Math.abs(b.dx)*.55&&overlap>Math.min(u.w,v.w)*.30&&Math.abs(u.cy-v.cy)>scale*.065&&Math.abs(u.cy-v.cy)<scale*.62)return {text:"=",sure:true}}
 if(p.length===2&&H.length===1&&V.length===1){const a=bounds([p[H[0].i]]),b=bounds([p[V[0].i]]);if(b.cx>a.l+a.w*.16&&b.cx<a.r-a.w*.16&&a.cy>b.t+b.h*.17&&a.cy<b.b-b.h*.17)return {text:"+",sure:true}}
 if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
 // Curved two-stroke x (common textbook handwriting): opposite diagonals with an interior crossing.
@@ -37,6 +38,15 @@ const digit=g.MathInkDigitRecognize?.(normalized);
 if(p.length===1&&V.length===1)return {text:"1",sure:true,vertical:true};
 if(context==="linear"&&p.length===1&&h>scale*.48&&w<h*.40&&Math.abs(q[0].dy)>h*.82&&q[0].straight>.66&&digit?.digit===1&&digit.confidence>.65)return {text:"1",sure:true};
 if(context==="linear"&&digit&&digit.confidence>.92&&digit.margin>.60&&digit.votes===3)return {text:String(digit.digit),sure:true};
+if(context==="linear"&&p.length===1&&h>scale*.55&&w<h*.66){
+ const path=p[0],aspect=w/h;
+ // Normalize narrow digits at several aspect ratios. Require agreement, not the expected answer.
+ const variants=[.48,.60,.73].map(a=>g.MathInkDigitRecognize?.(path.length>2?[path.map(([x,y])=>[(x-box.cx)*a/Math.max(aspect,.04),y-box.cy])]:p)).filter(Boolean);
+ const rank=Array(10).fill(0);for(const d of [digit,...variants].filter(Boolean))for(const a of d.alternatives)rank[a.d]+=a.p;
+ const sorted=rank.map((v,d)=>({v,d})).sort((a,b)=>b.v-a.v),top=sorted[0],margin=top.v-sorted[1].v;
+ if(top.v>=2.6&&margin>=1.35&&[1,7,9].includes(top.d)&&(!(sym&&sym.label==="("&&sym.distance<2.0)))return {text:String(top.d),sure:true};
+ if(digit?.digit===1&&aspect<.40&&Math.abs(q[0].dy)>h*.78&&q[0].straight>.70&&digit.confidence>=.45&&(!sym||sym.distance>2.0))return {text:"1",sure:true};
+}
 if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<4.8&&sym.margin>.7&&(!digit||digit.confidence<.83||sym.distance<1.35&&sym.margin>1.7))return {text:sym.label,sure:true};
 if(digit&&digit.confidence>=.78&&digit.margin>=.32&&digit.votes>=2)return {text:String(digit.digit),sure:true};
 if(sym&&sym.label!=="."&&sym.label!=="|"&&sym.distance<6&&sym.margin>1.1)return {text:sym.label,sure:true};
