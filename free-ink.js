@@ -15,6 +15,13 @@ if(span<scale*.13)return {text:".",sure:true};
 if(p.length===2&&H.length===2&&h>scale*.10&&w>scale*.26)return {text:"=",sure:true};
 if(p.length===2&&H.length===1&&V.length===1)return {text:"+",sure:true};
 if(p.length===2&&D.length===2&&D[0].dx*D[0].dy*D[1].dx*D[1].dy<0){const a=bounds([p[0]]),b=bounds([p[1]]);if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>w*.25&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>h*.25)return {text:context==="numeric"?"×":"x",sure:true}}
+// Curved two-stroke x (common textbook handwriting): opposite diagonals with an interior crossing.
+if(p.length===2&&w>scale*.24&&h>scale*.27){
+ const [a,b]=q;const u=bounds([p[0]]),v=bounds([p[1]]);
+ const opposite=a.dx*a.dy*b.dx*b.dy<0&&Math.abs(a.dx)>w*.45&&Math.abs(b.dx)>w*.45&&Math.abs(a.dy)>h*.45&&Math.abs(b.dy)>h*.45;
+ const overlapX=Math.min(u.r,v.r)-Math.max(u.l,v.l),overlapY=Math.min(u.b,v.b)-Math.max(u.t,v.t);
+ if(opposite&&overlapX>w*.4&&overlapY>h*.4&&a.straight>.48&&b.straight>.48)return {text:context==="numeric"?"×":"x",sure:true}
+}
 if(p.length===1&&H.length===1&&w>h*3)return {text:"-",sure:true};
 if(p.length===3&&H.length===1&&p.filter(a=>Math.max(bounds([a]).w,bounds([a]).h)<scale*.15).length===2)return {text:"÷",sure:true};
 const normalized=p.map(st=>st.map(([x,y])=>[(x-box.l)/span*.74+.13,(y-box.t)/span*.74+.13]));
@@ -30,6 +37,6 @@ const tokens=zs.map(z=>({...classify(z,scale,context),box:z}));
 // Paired vertical strokes around an expression denote absolute value, not 1.
 if(tokens.length>=3&&tokens[0].vertical&&tokens.at(-1).vertical&&tokens[0].box.h>=scale*.9&&tokens.at(-1).box.h>=scale*.9&&tokens[0].box.h>scale*1.13&&tokens.at(-1).box.h>scale*1.13){tokens[0].text=tokens.at(-1).text="|"}
 let text="",last=null;for(const a of tokens){const z=a.box;if(last&&/^[0-9xy)]$/.test(last.text)&&/^[0-9]$/.test(a.text)&&z.h<last.box.h*.68&&z.b<last.box.t+last.box.h*.52)text+="^";text+=a.text;last=a}
-return {text,sure:tokens.every(t=>t.sure),count:tokens.length}}
+return {text,sure:tokens.every(t=>t.sure),count:tokens.length,tokens}}
 g.MathInkFreeInk={group,recognize};
 })(typeof window==="undefined"?globalThis:window);
