@@ -16,7 +16,11 @@ function split(paths){
  }
  return rows.map(row=>{const p=row.all.sort((a,b)=>a.i-b.i).map(z=>z.p);return {paths:p,...box(p)}}).sort((a,b)=>a.cy-b.cy);
 }
-function read(paths,context="algebra"){return split(paths).map(row=>{const a=g.MathInkFreeInk?.recognize(row.paths,context);return {...row,text:a?.text||"",sure:!!a?.sure}})}
+function read(paths,context="algebra"){
+ const spatial=g.MathInkSpatial;if(!spatial)return split(paths).map(row=>{const a=g.MathInkFreeInk?.recognize(row.paths,context);return {...row,text:a?.text||"",sure:!!a?.sure}});
+ const {structures,rest}=spatial.structures(paths);const map=new Map();const proxies=structures.map(s=>{const proxy=[[s.cx,s.cy-Math.min(s.h*.35,.065)],[s.cx,s.cy+Math.min(s.h*.35,.065)]];map.set(proxy,s.paths);return proxy});
+ return split([...rest,...proxies]).map(row=>{const actual=row.paths.flatMap(p=>map.get(p)||[p]);const a=spatial.read(actual,context);return {...row,...box(actual),paths:actual,text:a?.text||"",sure:!!a?.sure}})
+}
 function isFinal(s,q,M){if(!M.equivalent(s,q.goal))return false;const t=M.norm(s),m=t.match(/^(.+?)(<=|>=|=|<|>)(.+)$/);if(!m)return false;const literal=/^[+-]?(?:\d+(?:\.\d+)?|\d+\/[1-9]\d*)$/;return m[1]==="x"&&literal.test(m[3])||m[3]==="x"&&literal.test(m[1])}
 function validate(rows,q,M=g.MathInkStudioMath){const relation=q.type==="steps"||q.type==="ineq";let previous=q.base,blocked=false;
  const out=rows.map((row,i)=>{if(blocked)return {...row,state:"pending"};if(!row.sure||!row.text){blocked=true;return {...row,state:"uncertain"}}const text=row.text;
